@@ -32,6 +32,12 @@ const normalizePath = (p: string): string => {
  * 弹窗操作：新建接口/分组/重命名/删除/分组信息、版本管理、
  * Markdown / apiDoc 预览、导出弹窗。
  */
+/** p 是否为 target 本身或位于 target 目录之下 */
+function isSameOrInside(p: string | null, target: string): boolean {
+  if (!p) return false;
+  return p === target || p.startsWith(target + "/") || p.startsWith(target + "\\");
+}
+
 export function useModals(opts: {
   workspace: string | null;
   selectedPath: string | null;
@@ -40,6 +46,7 @@ export function useModals(opts: {
   reloadMockIfRunning: (running: boolean) => Promise<void>;
   onApiReplaced: (data: ApiFile, path: string) => void; // 读接口后更新编辑区
   onApiCleared: () => void; // 当前编辑接口被删除时清空编辑区
+  flushCurrent: () => Promise<void>; // 保存当前编辑接口的未保存修改（重命名前调用）
   onToast: (msg: string) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
@@ -51,6 +58,7 @@ export function useModals(opts: {
     reloadMockIfRunning,
     onApiReplaced,
     onApiCleared,
+    flushCurrent,
     onToast,
     t,
   } = opts;
@@ -241,7 +249,10 @@ export function useModals(opts: {
     const name = modalText.trim();
     if (!name) return;
     const oldPath = modal.target.path;
+    const affectsCurrent = isSameOrInside(selectedPath, oldPath);
     try {
+      // 当前编辑的接口（或它所在的分组）被重命名：先保存未保存的修改，否则重命名后从磁盘重新加载会丢掉它们
+      if (affectsCurrent) await flushCurrent();
       // 接口重命名：若弹窗里改了 path（与打开时不同），先写回原 .json（文件改名在下方执行）
       if (modal.target.kind === "api" && modalPath !== modalPathInit) {
         const api = await readApi(oldPath);
@@ -255,6 +266,11 @@ export function useModals(opts: {
       if (modal.target.kind === "api" && selectedPath === oldPath) {
         const data = await readApi(newPath);
         onApiReplaced(data, newPath);
+      } else if (affectsCurrent && selectedPath) {
+        // 当前接口所在分组被重命名：编辑区切到新路径，避免之后自动保存把旧目录重新建出来
+        const nextPath = newPath + selectedPath.slice(oldPath.length);
+        const data = await readApi(nextPath);
+        onApiReplaced(data, nextPath);
       }
       onToast(t("toast.renamed"));
     } catch (e) {
@@ -278,7 +294,8 @@ export function useModals(opts: {
     try {
       await deleteEntry(modal.target.path);
       setModal(null);
-      if (selectedPath === modal.target.path) {
+      // 删除的是当前接口，或当前接口所在的分组：清空编辑区，避免之后自动保存把已删除的文件 / 目录重新建出来
+      if (isSameOrInside(selectedPath, modal.target.path)) {
         onApiCleared();
       }
       await reloadTree();

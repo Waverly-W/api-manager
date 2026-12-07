@@ -75,6 +75,8 @@ pub struct MockRunState {
     pub routes: Mutex<Option<std::sync::Arc<std::sync::RwLock<Vec<crate::mock::MockRoute>>>>>,
     /// 当前生效的全局环境变量（供 reload 时热更新）
     pub envs: Mutex<Option<std::sync::Arc<std::sync::RwLock<HashMap<String, String>>>>>,
+    /// 当前工作区根目录（切换工作区后 reload 时同步更新，自定义占位符从这里读取）
+    pub root: Mutex<Option<std::sync::Arc<std::sync::RwLock<PathBuf>>>>,
 }
 
 /// 系统托盘相关状态
@@ -1543,6 +1545,8 @@ fn open_workspace(
         *guard = Some(p);
     }
     record_recent(&app, &path);
+    // Mock 服务运行中切换工作区：路由、环境变量与自定义占位符都切到新工作区（未运行时不做任何事）
+    let _ = crate::mock::reload_mock(&app);
     Ok(path)
 }
 
@@ -1695,14 +1699,16 @@ fn valid_uuid(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
-/// 计算下一个版本号：扫描 <name>.<n>.json 取最大 n + 1
-fn next_version(ver_dir: &Path, name: &str) -> u32 {
+/// 计算下一个版本号：扫描目录下全部 <任意名称>.<n>.json 取最大 n + 1。
+/// 不按当前名称过滤：接口改名后版本号要接着递增（与 get_current_version 的口径一致），
+/// 否则改名后会从 1 重新开始，版本列表顺序错乱
+fn next_version(ver_dir: &Path, _name: &str) -> u32 {
     let mut max: u32 = 0;
     if let Ok(rd) = fs::read_dir(ver_dir) {
         for entry in rd.flatten() {
             let fname = entry.file_name().to_string_lossy().to_string();
-            if let Some(rest) = fname.strip_prefix(&format!("{name}.")) {
-                if let Some(num) = rest.strip_suffix(".json") {
+            if let Some(stem) = fname.strip_suffix(".json") {
+                if let Some((_, num)) = stem.rsplit_once('.') {
                     if let Ok(n) = num.parse::<u32>() {
                         max = max.max(n);
                     }
@@ -2169,8 +2175,17 @@ fn rename_entry(
         };
         (base, ext)
     };
-    let new_path = unique_path(parent, &base, &ext);
-    fs::rename(&old, &new_path).map_err(|e| format!("重命名失败: {e}"))?;
+    // 安全化后的文件名与原文件名相同（如显示名 a/b → a_b），或只差大小写（大小写不敏感的文件系统上
+    // 二者是同一个文件）时直接用目标名，不能让 unique_path 把文件自身当成冲突而加上 " (2)"
+    let wanted = format!("{}{ext}", sanitize_filename(&base));
+    let new_path = if wanted.to_lowercase() == old_name.to_lowercase() {
+        parent.join(&wanted)
+    } else {
+        unique_path(parent, &base, &ext)
+    };
+    if new_path != old {
+        fs::rename(&old, &new_path).map_err(|e| format!("重命名失败: {e}"))?;
+    }
     // 同步父目录 __info.json 顺序列表（目录名 / 接口文件名）
     let new_name = new_path
         .file_name()

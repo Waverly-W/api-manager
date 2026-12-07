@@ -41,8 +41,8 @@ pub struct MockServerState {
     pub routes: Arc<RwLock<Vec<MockRoute>>>,
     /// 全局环境变量（来自工作区 __envs.json 的激活环境）
     pub envs: Arc<RwLock<HashMap<String, String>>>,
-    /// 工作区根目录（读取 .mock 自定义占位符）
-    pub root: PathBuf,
+    /// 工作区根目录（读取 .mock 自定义占位符；切换工作区后由 reload_mock 更新）
+    pub root: Arc<RwLock<PathBuf>>,
 }
 
 fn parse_route(api: &ApiFile) -> Option<MockRoute> {
@@ -297,10 +297,11 @@ pub async fn start_mock(app: &AppHandle, port: u16) -> Result<MockStatus, String
     let routes = scan_workspace(&root);
     let routes_arc = Arc::new(RwLock::new(routes));
     let envs = Arc::new(RwLock::new(crate::read_env_map(&root)));
+    let root_arc = Arc::new(RwLock::new(root));
     let server_state = MockServerState {
         routes: routes_arc.clone(),
         envs: envs.clone(),
-        root,
+        root: root_arc.clone(),
     };
 
     let router: Router<MockServerState> = Router::new()
@@ -339,6 +340,7 @@ pub async fn start_mock(app: &AppHandle, port: u16) -> Result<MockStatus, String
     *run_state.route_count.lock().unwrap() = routes_arc.read().map(|r| r.len()).unwrap_or(0);
     *run_state.routes.lock().unwrap() = Some(routes_arc);
     *run_state.envs.lock().unwrap() = Some(envs);
+    *run_state.root.lock().unwrap() = Some(root_arc);
     *run_state.abort.lock().unwrap() = Some(handle.abort_handle());
 
     Ok(status(app))
@@ -401,6 +403,9 @@ pub fn reload_mock(app: &AppHandle) -> Result<(), String> {
     };
     if let Some(envs_arc) = run_state.envs.lock().unwrap().clone() {
         *envs_arc.write().unwrap() = envs;
+    }
+    if let Some(root_arc) = run_state.root.lock().unwrap().clone() {
+        *root_arc.write().unwrap() = root;
     }
     *run_state.route_count.lock().unwrap() = count;
     Ok(())
@@ -548,7 +553,11 @@ async fn mock_handler(
             for (rs, ss) in route.segments.iter().zip(segs.iter()) {
                 match rs {
                     Segment::Literal(l) => {
-                        if l != ss {
+                        // 请求路径是百分号编码的（/用户 → /%E7%94%A8%E6%88%B7），字面段需解码后再比较
+                        if l != ss
+                            && percent_decode_str(l).decode_utf8_lossy()
+                                != percent_decode_str(ss).decode_utf8_lossy()
+                        {
                             matched_segments = false;
                             break;
                         }
@@ -600,7 +609,7 @@ async fn mock_handler(
 
     // mock.js 占位符 + 自定义占位符渲染（响应体支持 @cname / @integer(1,100) / "list|1-5": […] 等语法）
     // 读取 .mock 目录与渲染（可能执行自定义占位符 JS）都放到阻塞线程池，避免占住异步运行时
-    let root = state.root.clone();
+    let root = state.root.read().unwrap_or_else(|e| e.into_inner()).clone();
     body = tokio::task::spawn_blocking(move || {
         let customs = list_custom_mocks_impl(&root);
         render_mock_body(&body, &customs)

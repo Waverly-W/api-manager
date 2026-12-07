@@ -227,15 +227,29 @@ pub fn run_prescript(
     body: String,
     globals: HashMap<String, String>,
 ) -> Result<PrescriptResult, String> {
+    let before = globals.clone();
     // 独立线程 + 超时执行：脚本死循环不会卡住界面或命令线程
     let result = run_js_with_timeout(PRESCRIPT_TIMEOUT, move || {
         run_prescript_impl(&code, &query, &path, &headers, &body, &globals)
     })
     .ok_or_else(|| format!("脚本执行超时（超过 {} 秒），请检查是否存在死循环", PRESCRIPT_TIMEOUT.as_secs()))??;
-    // global.set 的变量写回环境（前端保存时也会调用 set_global_vars，幂等）
-    let root = crate::workspace_root(&state)?;
-    write_env_vars(&root, &result.globals)?;
+    // 只把脚本 global.set 新增 / 修改过的变量写回环境。传入的 globals 是「value 为空取 defaultValue」
+    // 之后的结果，整表写回会把默认值固化进 value、并强制启用被禁用的变量
+    let changed = changed_globals(&before, &result.globals);
+    if !changed.is_empty() {
+        let root = crate::workspace_root(&state)?;
+        write_env_vars(&root, &changed)?;
+    }
     Ok(result)
+}
+
+/// 脚本执行前后对比，取出新增或值发生变化的变量
+fn changed_globals(before: &HashMap<String, String>, after: &HashMap<String, String>) -> HashMap<String, String> {
+    after
+        .iter()
+        .filter(|(k, v)| before.get(*k) != Some(*v))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
 }
 
 /// 读取全局变量：即「环境」当前激活环境的所有启用变量
@@ -259,6 +273,16 @@ pub fn set_global_vars(
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn test_changed_globals_only_reports_script_writes() {
+        let r = run(r#"ctx.global.set("token", "t-1"); ctx.global.set("secret", "my-secret");"#);
+        let mut before = HashMap::new();
+        before.insert("secret".to_string(), "my-secret".to_string());
+        let changed = changed_globals(&before, &r.globals);
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert_eq!(changed.get("token").map(String::as_str), Some("t-1"));
+    }
 
     #[test]
     fn test_infinite_loop_is_stopped() {

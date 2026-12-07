@@ -44,6 +44,8 @@ export function useRequests(opts: {
   const wsQueueRef = useRef<string[]>([]);
   /** 当前 WS 连接地址（写请求历史用） */
   const wsUrlRef = useRef("");
+  /** 当前 Socket.IO 连接对应的地址 + 握手参数，变化时需要重建连接 */
+  const sioKeyRef = useRef("");
   /** 当前实时连接类型（写请求历史 method 用：WS / SIO） */
   const connKindRef = useRef<"WS" | "SIO">("WS");
   /** 最近一次发送的消息文本（保存示例用） */
@@ -202,6 +204,22 @@ export function useRequests(opts: {
 
   /** 发送 Socket.IO 消息：复用已建立的连接；无连接时先建连再发送 */
   const handleSocketIoSend = async (url: string, body: BodyData, query: [string, string][]) => {
+    // 地址或握手参数变了：丢弃旧连接（先移除监听，避免误报断开），按新参数重建
+    const key = `${url}\n${JSON.stringify(query)}`;
+    if (sioRef.current && sioKeyRef.current !== key) {
+      const old = sioRef.current as unknown as { removeAllListeners?: () => void; disconnect: () => void };
+      try {
+        old.removeAllListeners?.();
+        old.disconnect();
+      } catch {
+        /* noop */
+      }
+      sioRef.current = null;
+      sioQueueRef.current = [];
+      setWsConnected(false);
+      setWsConnecting(false);
+    }
+    sioKeyRef.current = key;
     wsUrlRef.current = url;
     // JSON 模式：raw 为 JSON 文本，解析为对象后 emit（服务端按对象处理）
     let payload: unknown = body.raw || "";
@@ -283,6 +301,20 @@ export function useRequests(opts: {
 
   /** 发送 WebSocket 消息：复用已建立的连接；无连接时先建连再发送 */
   const handleWsSend = (url: string, body: BodyData) => {
+    // 地址变了：丢弃旧连接（先解绑回调，避免旧连接关闭时误报错误），按新地址重建
+    if (wsRef.current && wsUrlRef.current !== url) {
+      const old = wsRef.current;
+      old.onopen = old.onmessage = old.onerror = old.onclose = null;
+      try {
+        old.close();
+      } catch {
+        /* noop */
+      }
+      wsRef.current = null;
+      wsQueueRef.current = [];
+      setWsConnected(false);
+      setWsConnecting(false);
+    }
     wsUrlRef.current = url;
     const text = body.raw || "";
     const ws = wsRef.current;
@@ -469,11 +501,17 @@ export function useRequests(opts: {
           ? sub(api.body.raw)
           : undefined;
       const hasFile = api.body.mode === "form" && formRows.some((f) => f.isFile);
+      // 无文件的表单按 urlencoded 发送：未手动设置 Content-Type 时补上（否则后端会默认补 application/json）
+      const hasContentType = headers.some((h) => h.enabled && h.key.trim().toLowerCase() === "content-type");
+      const reqHeaders =
+        api.body.mode === "form" && !hasFile && body && !hasContentType
+          ? [...headers, { key: "Content-Type", value: "application/x-www-form-urlencoded", enabled: true, description: "", isFile: false }]
+          : headers;
 
       const req: HttpRequestData = {
         method: api.method,
         url,
-        headers,
+        headers: reqHeaders,
         body: hasFile ? undefined : body,
         bodyFile: api.body.mode === "binary" ? api.body.binaryPath.trim() : undefined,
         form: hasFile

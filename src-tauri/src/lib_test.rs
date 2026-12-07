@@ -427,14 +427,15 @@
 
     #[test]
     fn test_next_version() {
-        // 版本号递增：<name>.1.json / .2.json ...
+        // 版本号递增：<name>.1.json / .2.json ...（取目录内所有名称的最大版本号）
         let dir = std::env::temp_dir().join(format!("version-test-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         for f in ["x.1.json", "x.3.json", "other.9.json"] {
             fs::write(dir.join(f), "{}").unwrap();
         }
-        assert_eq!(next_version(&dir, "x"), 4);
-        assert_eq!(next_version(&dir, "y"), 1);
+        // 同一接口（同一 uuid 目录）改名前后共用版本序列：other 是改名前的名称
+        assert_eq!(next_version(&dir, "x"), 10);
+        assert_eq!(next_version(&dir, "y"), 10);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -794,7 +795,7 @@
         let pets = folder.join("pets");
         assert!(pets.exists());
         let get_api: ApiFile = serde_json::from_str(
-            &fs::read_to_string(pets.join("GET _pets_{id}.json")).unwrap(),
+            &fs::read_to_string(pets.join("按 ID 获取宠物.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(get_api.method, "GET");
@@ -802,10 +803,12 @@
         assert_eq!(get_api.url, "https://api.example.com/v1/pets/{id}");
         assert_eq!(get_api.params.len(), 1);
         assert_eq!(get_api.query.len(), 1);
-        assert_eq!(get_api.description, "按 ID 获取宠物");
+        // 名称取 summary，description 保持 OpenAPI 原样（此处无 description）
+        assert_eq!(get_api.name, "按 ID 获取宠物");
+        assert_eq!(get_api.description, "");
 
         let post_api: ApiFile = serde_json::from_str(
-            &fs::read_to_string(pets.join("POST _pets.json")).unwrap(),
+            &fs::read_to_string(pets.join("新建宠物.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(post_api.body.mode, "json");
@@ -819,12 +822,12 @@
         assert!(get_api.doc_params.is_empty());
 
         // 拖动排序：把 pets 下接口顺序写入 __info.json 的 apis，同级按该顺序显示
-        let get_path = pets.join("GET _pets_{id}.json");
-        let post_path = pets.join("POST _pets.json");
+        let get_path = pets.join("按 ID 获取宠物.json");
+        let post_path = pets.join("新建宠物.json");
         let mut info = read_info_file(&pets);
         info.apis = vec![
-            "GET _pets_{id}.json".to_string(),
-            "POST _pets.json".to_string(),
+            "按 ID 获取宠物.json".to_string(),
+            "新建宠物.json".to_string(),
         ];
         write_pretty(&pets.join(INFO_FILE), &info).unwrap();
         let node = build_folder_node(&pets).unwrap();
@@ -844,19 +847,19 @@
         );
 
         // 顺序列表辅助函数：新建追加、删除移除、重命名替换
-        info_append_child(&pets, "GET _pets_{id}.json", false);
-        info_append_child(&pets, "POST _pets.json", false);
+        info_append_child(&pets, "按 ID 获取宠物.json", false);
+        info_append_child(&pets, "新建宠物.json", false);
         assert_eq!(
             read_info_file(&pets).apis,
-            vec!["GET _pets_{id}.json", "POST _pets.json"],
+            vec!["按 ID 获取宠物.json", "新建宠物.json"],
             "append_child 追加到 apis 末尾"
         );
-        info_remove_child(&pets, "GET _pets_{id}.json", false);
-        assert_eq!(read_info_file(&pets).apis, vec!["POST _pets.json"], "remove_child 移除");
-        info_rename_child(&pets, "POST _pets.json", "POST _new.json", false);
+        info_remove_child(&pets, "按 ID 获取宠物.json", false);
+        assert_eq!(read_info_file(&pets).apis, vec!["新建宠物.json"], "remove_child 移除");
+        info_rename_child(&pets, "新建宠物.json", "POST _new.json", false);
         assert_eq!(read_info_file(&pets).apis, vec!["POST _new.json"], "rename_child 替换名称");
-        info_rename_child(&pets, "POST _new.json", "POST _pets.json", false);
-        info_append_child(&pets, "GET _pets_{id}.json", false);
+        info_rename_child(&pets, "POST _new.json", "新建宠物.json", false);
+        info_append_child(&pets, "按 ID 获取宠物.json", false);
 
         // 分组顺序列表同样生效：dirs 控制子分组显示顺序
         let mut folder_info = read_info_file(&folder);
@@ -971,7 +974,7 @@
         assert!(prop("children").ref_hash.is_empty(), "循环引用回边不建立 refHash");
         // 接口文档绑定到 Node 对象
         let api: ApiFile =
-            serde_json::from_str(&fs::read_to_string(root.join("Object Demo").join("POST _nodes.json")).unwrap())
+            serde_json::from_str(&fs::read_to_string(root.join("Object Demo").join("新建节点.json")).unwrap())
                 .unwrap();
         assert_eq!(api.doc_params.len(), 1);
         assert_eq!(api.doc_params[0].object_name, "Node");
@@ -1320,12 +1323,12 @@
         assert_eq!(result.count, 3, "接口数应为 3，实际 {}", result.count);
         let folder = PathBuf::from(&result.folder);
         assert!(folder.join(INFO_FILE).exists());
-        // 按 tag 分组的「用户模块」应存在，且含 GET _user_{uid}.json
+        // 按 tag 分组的「用户模块」应存在，接口文件名取 summary（获取用户详情.json）
         let um = folder.join("用户模块");
         assert!(um.is_dir(), "用户模块分组应存在");
-        assert!(um.join("GET _user_{uid}.json").exists());
+        assert!(um.join("获取用户详情.json").exists());
         let api: ApiFile = serde_json::from_str(
-            &fs::read_to_string(um.join("GET _user_{uid}.json")).unwrap(),
+            &fs::read_to_string(um.join("获取用户详情.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(api.method, "GET");
@@ -2940,4 +2943,417 @@ fn test_settings_roundtrip() {
     assert_eq!(old.shortcuts.len(), 9);
     assert_eq!(old.shortcuts.get("viewApi").map(String::as_str), Some("ctrl+a"));
     assert_eq!(old.shortcuts.get("openSettings").map(String::as_str), Some("ctrl+s"));
+}
+
+// ==================== 导入 / 导出正确性（往返）测试 ====================
+
+/// 临时工作区（按测试名区分，避免并行测试互相干扰）
+fn ie_root(tag: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("apimgr-ie-{tag}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    root
+}
+
+fn kv(key: &str, value: &str) -> KeyValue {
+    KeyValue {
+        key: key.into(),
+        value: value.into(),
+        enabled: true,
+        is_file: false,
+        description: String::new(),
+    }
+}
+
+fn ie_api(name: &str, method: &str, path: &str, url: &str) -> ApiFile {
+    ApiFile {
+        pack: vec![],
+        unpack: vec![],
+        net: None,
+        mq: None,
+        uuid: uuid::Uuid::new_v4().to_string(),
+        name: name.into(),
+        method: method.into(),
+        path: path.into(),
+        url: url.into(),
+        description: String::new(),
+        headers: vec![],
+        query: vec![],
+        params: vec![],
+        body: BodyData::default(),
+        mock: MockConfig::default(),
+        prescript: String::new(),
+        examples: vec![],
+        responses: vec![],
+        doc_params: vec![],
+        deprecated: false,
+        protocol: "http".into(),
+    }
+}
+
+fn read_api_at(p: &Path) -> ApiFile {
+    serde_json::from_str(&fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).unwrap()
+}
+
+/// OpenAPI 往返：名称（summary）/ description / url（servers）/ JSON 请求体（example）/
+/// 多级分组（tag "a/b" → 两级目录，废弃标注还原）/ 表单（含文件 → multipart，无文件 → urlencoded）
+#[test]
+fn test_openapi_roundtrip_keeps_fields() {
+    let root = ie_root("oas-rt");
+    let mut create = ie_api("创建订单", "POST", "/orders/{id}", "https://api.example.com/v1/orders/{id}");
+    create.description = "原始描述".into();
+    create.params = vec![kv("id", "")];
+    create.body = BodyData {
+        mode: "json".into(),
+        raw: "{\"no\":\"A1\",\"qty\":2}".into(),
+        form: vec![],
+        binary_path: String::new(),
+    };
+    let mut upload = ie_api("上传头像", "POST", "/avatar", "https://api.example.com/v1/avatar");
+    let mut file_field = kv("file", "");
+    file_field.is_file = true;
+    upload.body = BodyData { mode: "form".into(), raw: String::new(), form: vec![kv("uid", "7"), file_field], binary_path: String::new() };
+    let mut login = ie_api("登录", "POST", "/login", "https://api.example.com/v1/login");
+    login.body = BodyData { mode: "form".into(), raw: String::new(), form: vec![kv("user", "u1")], binary_path: String::new() };
+    // 服务地址与多数接口不同 → operation 级 servers
+    let other = ie_api("外部回调", "GET", "/hook", "http://other.host:8080/hook");
+    // 同路径同方法重复 → 只保留第一个
+    let dup = ie_api("创建订单副本", "POST", "/orders/{id}", "https://api.example.com/v1/orders/{id}");
+    let apis: Vec<(Vec<(String, bool)>, ApiFile)> = vec![
+        (vec![("订单".to_string(), false), ("子组".to_string(), true)], create),
+        (vec![("用户".to_string(), false)], upload),
+        (vec![("用户".to_string(), false)], login),
+        (vec![], other),
+        (vec![], dup),
+    ];
+    let v = export::to_openapi("往返", &apis);
+    assert_eq!(v["servers"][0]["url"], "https://api.example.com/v1");
+    assert_eq!(v["paths"]["/hook"]["get"]["servers"][0]["url"], "http://other.host:8080");
+    assert!(v["paths"]["/avatar"]["post"]["requestBody"]["content"]["multipart/form-data"].is_object());
+    assert!(v["paths"]["/login"]["post"]["requestBody"]["content"]["application/x-www-form-urlencoded"].is_object());
+    assert_eq!(v["paths"].as_object().unwrap().len(), 4, "重复的路径+方法只保留第一个");
+
+    let f = root.join("openapi.json");
+    fs::write(&f, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    let r = import_openapi_file(&root, &f).unwrap();
+    assert_eq!(r.count, 4);
+    let folder = PathBuf::from(&r.folder);
+    // 多级分组：订单/子组（废弃标注还原为 deprecated）
+    let sub = folder.join("订单").join("子组");
+    assert!(sub.is_dir(), "tag \"订单/子组（已废弃）\" 应拆成两级目录");
+    let sub_info = read_info_file(&sub);
+    assert_eq!(sub_info.name.as_deref(), Some("子组"));
+    assert_eq!(sub_info.deprecated, Some(true));
+    assert!(read_info_file(&folder.join("订单")).dirs.contains(&"子组".to_string()));
+    let c = read_api_at(&sub.join("创建订单.json"));
+    assert_eq!(c.name, "创建订单");
+    assert_eq!(c.description, "原始描述");
+    assert_eq!(c.url, "https://api.example.com/v1/orders/{id}");
+    assert_eq!(c.body.mode, "json");
+    let body: serde_json::Value = serde_json::from_str(&c.body.raw).unwrap();
+    assert_eq!(body["no"], "A1");
+    assert_eq!(body["qty"], 2);
+    let up = read_api_at(&folder.join("用户").join("上传头像.json"));
+    assert_eq!(up.body.mode, "form");
+    assert!(up.body.form.iter().any(|f| f.key == "file" && f.is_file));
+    assert!(up.body.form.iter().any(|f| f.key == "uid" && f.value == "7" && !f.is_file));
+    let lg = read_api_at(&folder.join("用户").join("登录.json"));
+    assert_eq!(lg.body.mode, "form");
+    assert_eq!(lg.body.form[0].value, "u1");
+    let hook = read_api_at(&folder.join("外部回调.json"));
+    assert_eq!(hook.url, "http://other.host:8080/hook");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// OpenAPI 导入：$ref 参数 / $ref requestBody / 非 application/json 的 content 不再丢弃
+#[test]
+fn test_openapi_import_refs_and_content_types() {
+    let root = ie_root("oas-ref");
+    let spec = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Refs", "version": "1" },
+        "servers": [{ "url": "https://a.example.com/" }],
+        "paths": {
+            "/a": {
+                "parameters": [{ "$ref": "#/components/parameters/Trace" }],
+                "post": {
+                    "summary": "引用请求体",
+                    "parameters": [{ "$ref": "#/components/parameters/Page" }],
+                    "requestBody": { "$ref": "#/components/requestBodies/Login" }
+                },
+                "put": {
+                    "summary": "带 charset 的 JSON",
+                    "servers": [{ "url": "http://op.example.com" }],
+                    "requestBody": { "content": { "application/json;charset=utf-8": {
+                        "examples": { "e1": { "value": { "k": "v" } } }
+                    } } }
+                }
+            },
+            "/b": {
+                "post": {
+                    "summary": "multipart",
+                    "requestBody": { "content": { "multipart/form-data": { "schema": {
+                        "type": "object",
+                        "properties": { "f": { "type": "string", "format": "binary" }, "n": { "type": "string", "example": "x" } }
+                    } } } }
+                },
+                "put": {
+                    "summary": "任意类型",
+                    "requestBody": { "content": { "*/*": { "example": { "any": 1 } } } }
+                },
+                "patch": {
+                    "summary": "纯文本",
+                    "requestBody": { "content": { "text/plain": { "example": "hello" } } }
+                }
+            }
+        },
+        "components": {
+            "parameters": {
+                "Trace": { "name": "X-Trace", "in": "header", "schema": { "type": "string", "example": "t1" } },
+                "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } }
+            },
+            "requestBodies": {
+                "Login": { "content": { "application/x-www-form-urlencoded": { "schema": {
+                    "type": "object", "properties": { "user": { "type": "string" }, "pwd": { "type": "string" } }
+                } } } }
+            }
+        }
+    });
+    let f = root.join("refs.json");
+    fs::write(&f, serde_json::to_string(&spec).unwrap()).unwrap();
+    let r = import_openapi_file(&root, &f).unwrap();
+    assert_eq!(r.count, 5);
+    let folder = PathBuf::from(&r.folder);
+    let a = read_api_at(&folder.join("引用请求体.json"));
+    assert_eq!(a.url, "https://a.example.com/a");
+    assert!(a.headers.iter().any(|h| h.key == "X-Trace" && h.value == "t1"), "path 级 $ref 参数");
+    assert!(a.query.iter().any(|q| q.key == "page" && q.value == "1"), "operation 级 $ref 参数");
+    assert_eq!(a.body.mode, "form");
+    let keys: Vec<&str> = a.body.form.iter().map(|f| f.key.as_str()).collect();
+    assert_eq!(keys, vec!["pwd", "user"]);
+    let put = read_api_at(&folder.join("带 charset 的 JSON.json"));
+    assert_eq!(put.url, "http://op.example.com/a", "operation 级 servers 优先");
+    assert_eq!(put.body.mode, "json");
+    assert!(put.body.raw.contains("\"k\""));
+    let mp = read_api_at(&folder.join("multipart.json"));
+    assert_eq!(mp.body.mode, "form");
+    assert!(mp.body.form.iter().any(|f| f.key == "f" && f.is_file));
+    assert!(mp.body.form.iter().any(|f| f.key == "n" && f.value == "x"));
+    let any = read_api_at(&folder.join("任意类型.json"));
+    assert_eq!(any.body.mode, "json");
+    assert!(any.body.raw.contains("\"any\""));
+    let txt = read_api_at(&folder.join("纯文本.json"));
+    assert_eq!(txt.body.mode, "raw");
+    assert_eq!(txt.body.raw, "hello");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Postman 兼容：字符串 url / 字符串 request / graphql body / disabled 头与参数往返 / 表单类型
+#[test]
+fn test_postman_compat_and_roundtrip() {
+    let root = ie_root("pm");
+    let coll = serde_json::json!({
+        "info": { "name": "兼容", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+        "item": [
+            { "name": "字符串 url", "request": { "method": "GET", "url": "https://x.example.com/u/:id?a=1&b=2" } },
+            { "name": "字符串 request", "request": "https://x.example.com/ping" },
+            { "name": "GQL", "request": { "method": "POST", "url": "https://x.example.com/graphql",
+                "body": { "mode": "graphql", "graphql": { "query": "query { me { id } }", "variables": "{\"x\":1}" } } } }
+        ]
+    });
+    let f = root.join("c.json");
+    fs::write(&f, serde_json::to_string(&coll).unwrap()).unwrap();
+    let r = import_postman_file(&root, &f).unwrap();
+    let folder = PathBuf::from(&r.folder);
+    let s = read_api_at(&folder.join("字符串 url.json"));
+    assert_eq!(s.url, "https://x.example.com/u/:id?a=1&b=2");
+    assert_eq!(s.path, "/u/{id}");
+    assert_eq!(s.params[0].key, "id");
+    assert_eq!(s.query.iter().map(|q| (q.key.as_str(), q.value.as_str())).collect::<Vec<_>>(), vec![("a", "1"), ("b", "2")]);
+    let p = read_api_at(&folder.join("字符串 request.json"));
+    assert_eq!(p.method, "GET");
+    assert_eq!(p.path, "/ping");
+    let g = read_api_at(&folder.join("GQL.json"));
+    assert_eq!(g.protocol, "graphql");
+    assert_eq!(g.body.mode, "json");
+    let gv: serde_json::Value = serde_json::from_str(&g.body.raw).unwrap();
+    assert_eq!(gv["query"], "query { me { id } }");
+    assert_eq!(gv["variables"]["x"], 1);
+
+    // 导出：disabled 输出为 "disabled": true；表单含文件 → formdata，否则 urlencoded；GraphQL → graphql 模式
+    let mut a = ie_api("带禁用项", "POST", "/f", "https://x.example.com/f");
+    let mut off_h = kv("X-Off", "1");
+    off_h.enabled = false;
+    a.headers = vec![kv("X-On", "1"), off_h];
+    let mut off_q = kv("debug", "1");
+    off_q.enabled = false;
+    a.query = vec![off_q];
+    let mut ff = kv("doc", "/tmp/a.txt");
+    ff.is_file = true;
+    a.body = BodyData { mode: "form".into(), raw: String::new(), form: vec![kv("k", "v"), ff], binary_path: String::new() };
+    let mut b = ie_api("无文件表单", "POST", "/g", "https://x.example.com/g");
+    b.body = BodyData { mode: "form".into(), raw: String::new(), form: vec![kv("k", "v")], binary_path: String::new() };
+    let mut gq = g.clone();
+    gq.name = "GQL2".into();
+    let v = export::to_postman(&vec![(vec![], a), (vec![], b), (vec![], gq)]);
+    let items = v["item"].as_array().unwrap();
+    let find = |n: &str| items.iter().find(|i| i["name"] == n).unwrap().clone();
+    let ia = find("带禁用项");
+    assert_eq!(ia["request"]["header"].as_array().unwrap().len(), 2);
+    assert_eq!(ia["request"]["header"][1]["disabled"], true);
+    assert_eq!(ia["request"]["url"]["query"][0]["disabled"], true);
+    assert_eq!(ia["request"]["body"]["mode"], "formdata");
+    assert_eq!(find("无文件表单")["request"]["body"]["mode"], "urlencoded");
+    assert_eq!(find("GQL2")["request"]["body"]["mode"], "graphql");
+    // 再导入：禁用状态保留、文件字段保留
+    let f2 = root.join("c2.json");
+    fs::write(&f2, serde_json::to_string(&v).unwrap()).unwrap();
+    let r2 = import_postman_file(&root, &f2).unwrap();
+    let folder2 = PathBuf::from(&r2.folder);
+    let ra = read_api_at(&folder2.join("带禁用项.json"));
+    assert!(ra.headers.iter().any(|h| h.key == "X-Off" && !h.enabled));
+    assert!(ra.query.iter().any(|q| q.key == "debug" && !q.enabled));
+    assert!(ra.body.form.iter().any(|f| f.key == "doc" && f.is_file && f.value == "/tmp/a.txt"));
+    let rg = read_api_at(&folder2.join("GQL2.json"));
+    let rgv: serde_json::Value = serde_json::from_str(&rg.body.raw).unwrap();
+    assert_eq!(rgv["variables"]["x"], 1);
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// JMeter 请求头作用域：线程组级 HeaderManager 作用于组内全部 sampler；
+/// sampler 子 hashTree 里的只作用于该 sampler，不会套到下一个 sampler，也不会跨线程组泄漏
+#[test]
+fn test_jmeter_header_scope() {
+    let root = ie_root("jmx-scope");
+    let hm = |name: &str, value: &str| {
+        format!(
+            r#"<HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="h" enabled="true"><collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">{name}</stringProp><stringProp name="Header.value">{value}</stringProp></elementProp></collectionProp></HeaderManager><hashTree/>"#
+        )
+    };
+    let sampler = |name: &str, path: &str| {
+        format!(
+            r#"<HTTPSamplerProxy guiclass="HttpSamplerGui" testclass="HTTPSamplerProxy" testname="{name}" enabled="true"><stringProp name="HTTPSampler.domain">h.example.com</stringProp><stringProp name="HTTPSampler.path">{path}</stringProp><stringProp name="HTTPSampler.method">GET</stringProp></HTTPSamplerProxy>"#
+        )
+    };
+    let tg = |name: &str| format!(r#"<ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="{name}" enabled="true"></ThreadGroup>"#);
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><jmeterTestPlan version="1.2"><hashTree><TestPlan testname="作用域" enabled="true"></TestPlan><hashTree>{tg1}<hashTree>{g_hm}{s1}<hashTree>{own_hm}</hashTree>{s2}<hashTree/></hashTree>{tg2}<hashTree>{s3}<hashTree/></hashTree></hashTree></hashTree></jmeterTestPlan>"#,
+        tg1 = tg("组1"),
+        g_hm = hm("X-Group", "g"),
+        s1 = sampler("A", "/a"),
+        own_hm = hm("X-Own", "a"),
+        s2 = sampler("B", "/b"),
+        tg2 = tg("组2"),
+        s3 = sampler("C", "/c"),
+    );
+    let f = root.join("scope.jmx");
+    fs::write(&f, xml).unwrap();
+    let r = import_jmeter_file(&root, &f).unwrap();
+    assert_eq!(r.count, 3);
+    let folder = PathBuf::from(&r.folder);
+    let a = read_api_at(&folder.join("组1/A.json"));
+    let b = read_api_at(&folder.join("组1/B.json"));
+    let c = read_api_at(&folder.join("组2/C.json"));
+    let keys = |x: &ApiFile| x.headers.iter().map(|h| h.key.clone()).collect::<Vec<_>>();
+    assert_eq!(keys(&a), vec!["X-Group", "X-Own"]);
+    assert_eq!(keys(&b), vec!["X-Group"], "A 子树的头不应套到 B");
+    assert!(keys(&c).is_empty(), "组1 的头不应泄漏到组2");
+
+    // 导出：HeaderManager 在各自 sampler 的子 hashTree 里，再导入后各接口只有自己的头
+    let mut e1 = ie_api("E1", "GET", "/e1", "/e1");
+    e1.headers = vec![kv("X-E1", "1")];
+    let e2 = ie_api("E2", "GET", "/e2", "/e2");
+    let xml2 = export::to_jmeter(&vec![(vec![("G".to_string(), false)], e1), (vec![("G".to_string(), false)], e2)]);
+    assert!(xml2.contains("</HTTPSamplerProxy>\n        <hashTree>\n          <HeaderManager"), "xml: {xml2}");
+    let f2 = root.join("e.jmx");
+    fs::write(&f2, xml2).unwrap();
+    let r2 = import_jmeter_file(&root, &f2).unwrap();
+    let folder2 = PathBuf::from(&r2.folder);
+    assert_eq!(keys(&read_api_at(&folder2.join("G/E1.json"))), vec!["X-E1"]);
+    assert!(read_api_at(&folder2.join("G/E2.json")).headers.is_empty());
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// JSON 导入入口去掉 UTF-8 BOM；读文件失败的错误信息带文件名
+#[test]
+fn test_import_strips_bom_and_names_file_in_error() {
+    let root = ie_root("bom");
+    let f = root.join("bom.json");
+    let body = r#"{"info":{"name":"BOM 集合"},"item":[{"name":"x","request":{"method":"GET","url":"https://a.example.com/x"}}]}"#;
+    fs::write(&f, format!("\u{FEFF}{body}")).unwrap();
+    let r = import_postman_file(&root, &f).expect("带 BOM 的 JSON 应能导入");
+    assert!(PathBuf::from(&r.folder).join("x.json").exists());
+    let spec = format!("\u{FEFF}{}", serde_json::json!({"openapi":"3.0.0","info":{"title":"BOM OAS"},"paths":{"/p":{"get":{}}}}));
+    let f2 = root.join("bom-oas.json");
+    fs::write(&f2, spec).unwrap();
+    assert_eq!(import_openapi_file(&root, &f2).expect("带 BOM 的 OpenAPI 应能导入").count, 1);
+    let err = import_postman_file(&root, &root.join("不存在的文件.json")).unwrap_err();
+    assert!(err.contains("不存在的文件.json"), "err: {err}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Insomnia v4 导出（_type: export + resources）：request_group 为分组、request 为接口，按 parentId 建树
+#[test]
+fn test_import_insomnia_v4_resources() {
+    let root = ie_root("ins4");
+    let doc = serde_json::json!({
+        "_type": "export",
+        "__export_format": 4,
+        "resources": [
+            { "_id": "wrk_1", "_type": "workspace", "name": "V4 项目" },
+            { "_id": "env_1", "_type": "environment", "parentId": "wrk_1", "data": { "base_url": "https://v4.example.com" } },
+            { "_id": "fld_1", "_type": "request_group", "parentId": "wrk_1", "name": "用户" },
+            { "_id": "fld_2", "_type": "request_group", "parentId": "fld_1", "name": "地址" },
+            { "_id": "req_1", "_type": "request", "parentId": "fld_1", "name": "用户列表", "method": "GET",
+              "url": "{{ _.base_url }}/users", "headers": [{ "name": "X-A", "value": "1", "disabled": true }],
+              "parameters": [{ "name": "page", "value": "1" }] },
+            { "_id": "req_2", "_type": "request", "parentId": "fld_2", "name": "新增地址", "method": "POST",
+              "url": "{{ _.base_url }}/addr", "body": { "mimeType": "multipart/form-data",
+              "params": [{ "name": "city", "value": "赣州" }, { "name": "pic", "type": "file", "fileName": "/tmp/p.png" }] } },
+            { "_id": "req_3", "_type": "request", "parentId": "wrk_1", "name": "健康检查", "method": "GET", "url": "https://v4.example.com/health" }
+        ]
+    });
+    let f = root.join("insomnia-v4.json");
+    fs::write(&f, serde_json::to_string(&doc).unwrap()).unwrap();
+    let r = import_insomnia_file(&root, &f).unwrap();
+    assert_eq!(r.count, 3);
+    let folder = PathBuf::from(&r.folder);
+    assert_eq!(folder.file_name().unwrap().to_string_lossy(), "V4 项目");
+    let list = read_api_at(&folder.join("用户/用户列表.json"));
+    assert_eq!(list.path, "/users");
+    assert!(list.headers.iter().any(|h| h.key == "X-A" && !h.enabled));
+    assert_eq!(list.query[0].key, "page");
+    let addr = read_api_at(&folder.join("用户/地址/新增地址.json"));
+    assert_eq!(addr.body.mode, "form");
+    assert!(addr.body.form.iter().any(|f| f.key == "pic" && f.is_file));
+    assert!(folder.join("健康检查.json").exists());
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 选错格式导致 0 个接口：删除已创建的空分组目录并返回明确错误
+#[test]
+fn test_empty_import_cleans_up_folder() {
+    let root = ie_root("empty");
+    // OpenAPI 文件当成 Postman 导入（有 info 但没有 item）
+    let f = root.join("oas.json");
+    fs::write(&f, r#"{"openapi":"3.0.0","info":{"title":"误选","name":"误选"},"paths":{}}"#).unwrap();
+    let err = import_postman_file(&root, &f).unwrap_err();
+    assert!(err.contains("没有可导入的接口"), "err: {err}");
+    assert!(!root.join("误选").exists(), "空分组目录应被删除");
+    assert!(!root.join(ENV_FILE).exists());
+    // Insomnia：任意 YAML / JSON 都能解析，0 个接口时同样清理
+    let err = import_insomnia_file(&root, &f).err().expect("应报错");
+    assert!(err.contains("没有可导入的接口"), "err: {err}");
+    // JMeter：只有空线程组
+    let jmx = root.join("e.jmx");
+    fs::write(&jmx, r#"<jmeterTestPlan><hashTree><TestPlan testname="空计划"/><hashTree/></hashTree></jmeterTestPlan>"#).unwrap();
+    assert!(import_jmeter_file(&root, &jmx).is_err());
+    assert!(!root.join("空计划").exists());
+    // 批量格式（Hoppscotch）
+    let err = import_extra_files(&root, &f, "hoppscotch").err().expect("应报错");
+    assert!(err.contains("Hoppscotch"), "err: {err}");
+    // 工作区根下只剩测试写入的源文件，没有残留分组目录
+    let dirs: Vec<_> = fs::read_dir(&root).unwrap().flatten().filter(|e| e.path().is_dir()).collect();
+    assert!(dirs.is_empty(), "残留目录: {:?}", dirs.iter().map(|d| d.path()).collect::<Vec<_>>());
+    let _ = fs::remove_dir_all(&root);
 }

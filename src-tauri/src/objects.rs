@@ -1070,8 +1070,8 @@ pub fn object_usage_impl(root: &Path, store: &ObjectStore) -> Result<Vec<ObjectU
             let path = entry.path();
             if crate::is_real_dir(&path) {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with(".") && name != ".git" {
-                    continue; // 跳过 .history/.examples/.object/.versions 等隐藏目录
+                if name.starts_with('.') {
+                    continue; // 跳过 .git / .api-manager 等隐藏目录（原条件写反，反而遍历了 .git）
                 }
                 walk_dir(&path, by);
                 continue;

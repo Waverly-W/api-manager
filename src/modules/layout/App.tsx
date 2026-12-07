@@ -188,6 +188,8 @@ export default function App() {
   const [objectsReq, setObjectsReq] = useState({ new: 0, imp: 0 });
 
   // ---------- 弹窗操作 ----------
+  // handleAutoSave 定义在下方，这里通过 ref 让 useModals 拿到最新的保存函数
+  const autoSaveRef = useRef<() => Promise<void>>(async () => {});
   const modals = useModals({
     workspace,
     selectedPath,
@@ -204,8 +206,10 @@ export default function App() {
     onApiCleared: () => {
       setSelectedPath(null);
       setApi(null);
+      setDirty(false);
       setResponse(null);
     },
+    flushCurrent: () => autoSaveRef.current(),
     onToast: showToast,
     t,
   });
@@ -504,6 +508,7 @@ export default function App() {
       showToast(t("toast.saveFailed", { err: String(e) }));
     }
   }, [dirty, api, selectedPath, showToast, t, reloadMockIfRunning, mock.running]);
+  autoSaveRef.current = handleAutoSave;
 
   // 选中接口：切换前自动保存当前接口改动，并清空响应
   const selectNode = useCallback(
@@ -544,7 +549,9 @@ export default function App() {
       let data = api;
       if (!data.uuid) {
         data = { ...data, uuid: crypto.randomUUID() };
-        // 先持久化 uuid 到主文件，避免后续版本目录分裂
+        // 先持久化 uuid 到主文件，避免后续版本目录分裂；同时写回编辑区状态，
+        // 否则内存里 uuid 仍为空，下次保存版本 / 自动保存又会生成新的 uuid
+        setApi(data);
         if (selectedPath) {
           await saveApi(selectedPath, data);
           setDirty(false);

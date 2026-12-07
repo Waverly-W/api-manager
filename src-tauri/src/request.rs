@@ -9,8 +9,13 @@ fn decode_body(bytes: &[u8], headers: &[(String, String)]) -> String {
     let charset = headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        .and_then(|(_, v)| v.split(';').nth(1))
-        .and_then(|s| s.trim().strip_prefix("charset="))
+        // charset 可能不是第一个参数（如 text/html; foo=bar; charset=gbk），参数名大小写不敏感
+        .and_then(|(_, v)| {
+            v.split(';').skip(1).find_map(|p| {
+                let (k, val) = p.split_once('=')?;
+                k.trim().eq_ignore_ascii_case("charset").then(|| val.to_string())
+            })
+        })
         .map(|s| s.trim().trim_matches('"').to_lowercase());
     match charset.as_deref() {
         Some("gbk") | Some("gb2312") | Some("gb18030") | Some("cp936") | Some("gbk-2312") => {
@@ -63,7 +68,12 @@ pub(crate) async fn send_request_with(req: HttpRequestData, verify_ssl: bool) ->
     let mut rb = client.request(method, &req.url);
 
     for h in req.headers.iter().filter(|h| h.enabled && !h.key.trim().is_empty()) {
-        rb = rb.header(h.key.trim(), h.value.trim());
+        // 先校验请求头：非法名称 / 值在 reqwest 里会归为 builder 错误，被误报成「URL 格式不正确」
+        let name = reqwest::header::HeaderName::from_bytes(h.key.trim().as_bytes())
+            .map_err(|_| format!("非法的请求头名称: {}", h.key.trim()))?;
+        let value = reqwest::header::HeaderValue::from_str(h.value.trim())
+            .map_err(|_| format!("请求头 {} 的值包含非法字符（如换行或控制字符）", h.key.trim()))?;
+        rb = rb.header(name, value);
     }
     // 表单（含文件字段）：multipart/form-data；否则按原始 body 发送
     if let Some(form) = &req.form {
@@ -130,11 +140,28 @@ pub(crate) async fn send_request_with(req: HttpRequestData, verify_ssl: bool) ->
                 .map(|(k, v)| {
                     (
                         k.as_str().to_string(),
-                        v.to_str().unwrap_or("").to_string(),
+                        // 非 ASCII 的响应头值（如 UTF-8 文件名）按 UTF-8 宽松解码，而不是置空
+                        String::from_utf8_lossy(v.as_bytes()).to_string(),
                     )
                 })
                 .collect();
-            let bytes = resp.bytes().await.unwrap_or_default();
+            let bytes = match resp.bytes().await {
+                Ok(b) => b,
+                Err(e) => {
+                    // 读取响应体失败（连接中断 / 超时 / 解压失败）不能当成成功的空响应
+                    return Ok(HttpResult {
+                        ok: false,
+                        status: status.as_u16(),
+                        status_text: status.canonical_reason().unwrap_or("").to_string(),
+                        headers,
+                        body: String::new(),
+                        time_ms: start.elapsed().as_millis() as u64,
+                        size: 0,
+                        url: req.url.clone(),
+                        error: Some(format!("读取响应体失败: {e}")),
+                    });
+                }
+            };
             let time_ms = start.elapsed().as_millis() as u64;
             let text = decode_body(&bytes, &headers);
             Ok(HttpResult {
@@ -187,5 +214,20 @@ pub(crate) async fn send_request_with(req: HttpRequestData, verify_ssl: bool) ->
                 error: Some(err),
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_decode_body_finds_charset_anywhere() {
+        // "中" 的 GBK 编码
+        let gbk = [0xD6u8, 0xD0];
+        let h = |v: &str| vec![("Content-Type".to_string(), v.to_string())];
+        assert_eq!(decode_body(&gbk, &h("text/html; foo=bar; charset=gbk")), "中");
+        assert_eq!(decode_body(&gbk, &h("text/html;CHARSET=\"GBK\"")), "中");
+        assert_eq!(decode_body("中".as_bytes(), &h("application/json")), "中");
     }
 }

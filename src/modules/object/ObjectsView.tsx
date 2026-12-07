@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import hljs from "highlight.js/lib/core";
 import c from "highlight.js/lib/languages/c";
 import cpp from "highlight.js/lib/languages/cpp";
@@ -109,10 +109,27 @@ export default function ObjectsView({
     [store.objects, selectedUuid]
   );
 
-  // 编辑草稿：选中对象变化时重置
+  // 编辑草稿：切换选中对象时重置。
+  // store 刷新（左侧树新建分组 / 重命名 / 拖动其他对象等都会刷新）时，若草稿有未保存的修改则保留，
+  // 只有本组件自己保存后（forceResetRef）或草稿本来就没改动时才同步为最新数据
   const [draft, setDraft] = useState<ObjectDef | null>(null);
+  const draftRef = useRef<ObjectDef | null>(null);
+  draftRef.current = draft;
+  const baselineRef = useRef<string | null>(null);
+  const lastUuidRef = useRef<string | null | undefined>(undefined);
+  const forceResetRef = useRef(false);
   useEffect(() => {
-    setDraft(selected ? JSON.parse(JSON.stringify(selected)) : null);
+    const switched = lastUuidRef.current !== selectedUuid;
+    lastUuidRef.current = selectedUuid;
+    const cur = draftRef.current;
+    const wasDirty = !!cur && baselineRef.current !== null && JSON.stringify(cur) !== baselineRef.current;
+    const next = selected ? JSON.stringify(selected) : null;
+    baselineRef.current = next;
+    const force = forceResetRef.current;
+    forceResetRef.current = false;
+    if (!switched && !force && wasDirty && selected) return;
+    setDraft(next ? (JSON.parse(next) as ObjectDef) : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedUuid, store.objects]);
 
   const dirty = useMemo(() => {
@@ -262,6 +279,7 @@ export default function ObjectsView({
       objects: store.objects.map((o) => (o.uuid === selectedUuid ? snapshot : o)),
     };
     try {
+      forceResetRef.current = true;
       const fresh = await onSave(next);
       onToast(t("objects.saved"));
       // 按稳定 uuid 重新定位选中项
@@ -269,6 +287,7 @@ export default function ObjectsView({
       if (updated) onSelectObject(updated.uuid);
     } catch (e) {
       // 后端可能返回具体错误（如：存在结构相同的重复对象，已取消保存）
+      forceResetRef.current = false;
       const msg = String(e).replace(/^Error:?\s*/i, "");
       onToast(t("objects.saveFailDetail", { err: msg }));
     }

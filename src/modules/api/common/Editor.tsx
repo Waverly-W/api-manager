@@ -4,7 +4,7 @@ import { KeyValueEditor } from "./KeyValueEditor";
 import { ExamplesTab } from "./ExamplesTab";
 import { DescEditor } from "./DescEditor";
 import { useT } from "../../../i18n";
-import { pickFile, listExamples, listCustomMocks, runPrescript, getGlobalVars, setGlobalVars } from "../../../commands";
+import { pickFile, listExamples, listCustomMocks, runPrescript, getGlobalVars } from "../../../commands";
 import JsCodeEditor from "./JsCodeEditor";
 import ObjectRefPicker from "../../object/ObjectRefPicker";
 import MockPicker from "./MockPicker";
@@ -239,7 +239,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
       });
       setPreResult(r);
       setGlobals(r.globals);
-      void setGlobalVars(r.globals);
+      // 脚本 global.set 的变量已由后端 run_prescript 写回环境（只写有变化的变量），这里不再整表写回
       onEnvChanged?.();
     } catch (e) {
       setPreResult({ logs: ["[error] " + String(e)], result: "", globals });
@@ -335,7 +335,19 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
   // {{xx}} 是全局环境变量（双大括号），不会被当作路径参数
   // WebSocket / GraphQL / MCP 不使用路径参数，跳过同步
   const pathSource = api.url || api.path;
+  // 记录上一次同步时的接口与地址：仅在用户编辑同一接口的 URL 时才同步，
+  // 打开 / 切换接口不改动参数（否则一打开就被标记为未保存）
+  const pathSyncRef = useRef<{ uuid: string; source: string } | null>(null);
+  // 输入过程中暂时消失的参数行（如把 {id} 改成 {i} 再改回），按名称缓存值和描述，名称恢复时还原
+  const removedParamsRef = useRef(new Map<string, ApiFile["params"][number]>());
   useEffect(() => {
+    const prev = pathSyncRef.current;
+    pathSyncRef.current = { uuid: api.uuid, source: pathSource };
+    if (!prev || prev.uuid !== api.uuid) {
+      removedParamsRef.current.clear();
+      return;
+    }
+    if (prev.source === pathSource) return;
     if (isRealtime || isGraphql || isMcp) return;
     const names = new Set(
       [...pathSource.matchAll(/(?<!\{)\{([^{}]+)\}(?!\})/g)]
@@ -346,10 +358,16 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
     const missing = [...names].filter((n) => !cur.some((r) => r.key.trim() === n));
     const stale = cur.filter((r) => r.key.trim() && !names.has(r.key.trim()));
     if (missing.length === 0 && stale.length === 0) return;
+    const removed = removedParamsRef.current;
+    for (const r of stale) removed.set(r.key.trim(), r);
     const next = cur
       .filter((r) => !r.key.trim() || names.has(r.key.trim()))
       .concat(
-        missing.map((n) => ({ key: n, value: "", enabled: true, description: "" }))
+        missing.map((n) => {
+          const old = removed.get(n);
+          removed.delete(n);
+          return old ? { ...old, key: n } : { key: n, value: "", enabled: true, description: "" };
+        })
       );
     onChange({ ...api, params: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
