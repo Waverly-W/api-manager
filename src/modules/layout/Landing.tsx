@@ -1,7 +1,7 @@
 import { useT } from "../../i18n";
 import { UpdateInfo, defaultSettings } from "../../types";
 import { AppToolbar } from "./AppToolbar";
-import logoUrl from "../../assets/logo.png";
+import logoUrl from "../../assets/logo.svg";
 import { Icon } from "../../components/Icon";
 
 /** 未打开工作目录时的落地页（开始页）：选择目录 / 最近打开 / 目录结构说明 */

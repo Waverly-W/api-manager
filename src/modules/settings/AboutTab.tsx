@@ -1,7 +1,7 @@
 import { openExternal } from "../../commands";
 import { useT } from "../../i18n";
 import { Icon, type IconName } from "../../components/Icon";
-import logoUrl from "../../assets/logo.png";
+import logoUrl from "../../assets/logo.svg";
 import { ISSUE_URL, JUSTFILE_URL, PROJECT_URL } from "./constants";
 import { DEP_GROUPS } from "./deps";
 import { BadgeSvg } from "./BadgeSvg";

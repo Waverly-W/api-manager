@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <!-- 应用内 logo：由 src-tauri/app-icon.svg 裁掉四周边距得到，修改图标请改源文件后同步 -->
+  <defs>
+    <linearGradient id="am-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4C8DFF"/>
+      <stop offset="1" stop-color="#1F4FD6"/>
+    </linearGradient>
+    <linearGradient id="am-gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#am-bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#am-gloss)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
+  <g stroke-width="92" stroke-linecap="round">
+    <path d="M470 300 L350 724" stroke="#FFFFFF"/>
+    <path d="M674 300 L554 724" stroke="#A9D4FF"/>
+  </g>
+</svg>
