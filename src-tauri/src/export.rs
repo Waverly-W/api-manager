@@ -2,7 +2,7 @@
 //! 收集选中路径（接口或分组）下的全部接口，按格式生成内容。
 
 use crate::markdown;
-use crate::{read_api, read_info_file, ApiFile, ENV_FILE, INFO_FILE};
+use crate::{read_api_file, read_info_file, within_workspace, ApiFile, ENV_FILE, INFO_FILE};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,6 +62,9 @@ pub fn filter_apis_for_format(
 /// 收集选中路径下的全部接口。
 /// 返回 (分组路径段, ApiFile)：分组路径段为各层分组的显示名称（不含工作区根）。
 pub fn collect_apis(root: &Path, paths: &[String]) -> Result<Vec<(Vec<(String, bool)>, ApiFile)>, String> {
+    if let Some(bad) = paths.iter().find(|p| !within_workspace(root, Path::new(p))) {
+        return Err(format!("路径不在工作区内: {bad}"));
+    }
     let mut out: Vec<(Vec<(String, bool)>, ApiFile)> = Vec::new();
     // 已选中的分组目录：其下接口由目录递归收集，单独的文件路径命中目录时跳过，避免重复
     let dirs: Vec<PathBuf> = paths
@@ -86,11 +89,10 @@ pub fn collect_apis(root: &Path, paths: &[String]) -> Result<Vec<(Vec<(String, b
             if dirs.iter().any(|d| abs.starts_with(d)) {
                 continue; // 已随分组目录收集，跳过避免重复
             }
-            let api = read_api(p.clone())?;
+            let api = read_api_file(p)?;
             out.push((Vec::new(), api));
         }
     }
-    let _ = root;
     Ok(out)
 }
 
@@ -121,7 +123,7 @@ fn walk_dir(
             && file_name != INFO_FILE
             && file_name != ENV_FILE
         {
-            let api = read_api(path.to_string_lossy().to_string())?;
+            let api = read_api_file(&path.to_string_lossy())?;
             out.push((segs.clone(), api));
         }
     }

@@ -647,15 +647,15 @@
         protocol: "http".into(),
         };
         let main = base.join("接口").join("接口A.json");
-        save_api(main.to_string_lossy().to_string(), make("接口A", "v1 描述"))
+        save_api_file(main.to_string_lossy().to_string(), make("接口A", "v1 描述"))
             .unwrap();
         // 保存两个版本：v1（描述 v1 描述）与 v2（描述 v2 描述）
         save_api_version_at(&base, make("接口A", "v1 描述")).unwrap();
         let _v2 = save_api_version_at(&base, make("接口A", "v2 描述")).unwrap();
         // 主文件当前是 v2 描述
-        let mut current = read_api(main.to_string_lossy().to_string()).unwrap();
+        let mut current = read_api_file(&main.to_string_lossy()).unwrap();
         current.description = "v2 描述".into();
-        save_api(main.to_string_lossy().to_string(), current).unwrap();
+        save_api_file(main.to_string_lossy().to_string(), current).unwrap();
         // 列出版本：v2、v1（从大到小）
         let dir = base.join(crate::VERSION_DATA_DIR).join(&uuid);
         let files: Vec<String> = fs::read_dir(&dir)
@@ -669,7 +669,7 @@
         let restored_main = restore_api_version_at(&base, &v1_path.to_string_lossy(), &uuid);
         let main_str = restored_main.unwrap();
         assert_eq!(main_str, main.to_string_lossy().to_string());
-        let restored = read_api(main_str).unwrap();
+        let restored = read_api_file(&main_str).unwrap();
         assert_eq!(restored.description, "v1 描述");
         // 恢复前自动保存了当前（v2）为新版本 → 现在 3 个版本文件
         let files2: Vec<String> = fs::read_dir(&dir)
@@ -678,7 +678,7 @@
             .map(|e| e.file_name().to_string_lossy().to_string())
             .collect();
         assert_eq!(files2.len(), 3, "files: {files2:?}");
-        let backup = read_api(dir.join("接口A.3.json").to_string_lossy().to_string()).unwrap();
+        let backup = read_api_file(&dir.join("接口A.3.json").to_string_lossy()).unwrap();
         assert_eq!(backup.description, "v2 描述");
         let _ = fs::remove_dir_all(&base);
     }
@@ -2120,7 +2120,14 @@ let v = export::to_yapi(&apis);
         let f2 = save_example_to(&root, "uuid-1", "登录成功", make("登录成功", "http://a/b?x=2")).unwrap();
         assert_eq!(f1, f2);
         // 不同名 -> 不同文件
-        let f3 = save_example_to(&root, "uuid-1", "查询列表", make("查询列表", "http://a/c")).unwrap();
+        // 时间更晚，用于校验「最新在前」（同一时间戳时顺序取决于 read_dir，不稳定）
+        let f3 = save_example_to(
+            &root,
+            "uuid-1",
+            "查询列表",
+            ExampleFile { time: 1700000001, ..make("查询列表", "http://a/c") },
+        )
+        .unwrap();
         assert_ne!(f1, f3);
         // 不同接口 -> 不同目录
         let f4 = save_example_to(&root, "uuid-2", "登录成功", make("登录成功", "http://a/b")).unwrap();
@@ -2149,6 +2156,35 @@ let v = export::to_yapi(&apis);
         // 删除后列表为空
         fs::remove_file(root.join(EXAMPLES_DIR).join("uuid-1").join(&f3)).unwrap();
         assert_eq!(list_examples_from(&root, "uuid-1").unwrap().len(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_within_workspace_rejects_escape() {
+        let root = std::env::temp_dir().join(format!("ws-guard-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub")).unwrap();
+        // 合法：根、已存在的子目录、尚不存在的新文件
+        assert!(within_workspace(&root, &root));
+        assert!(within_workspace(&root, &root.join("sub")));
+        assert!(within_workspace(&root, &root.join("sub/new/a.json")));
+        // 非法：.. 穿越、工作区外绝对路径
+        assert!(!within_workspace(&root, &root.join("../x")));
+        assert!(!within_workspace(&root, &root.join("sub/..")));
+        assert!(!within_workspace(&root, Path::new("/etc/passwd")));
+        assert!(resolve_in_workspace(&root, &root.join("sub/../../x").to_string_lossy()).is_err());
+        // 非法：经符号链接指向工作区外
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(std::env::temp_dir(), root.join("link")).unwrap();
+            assert!(!within_workspace(&root, &root.join("link/x.json")));
+        }
+        // 删除校验：.. 不能绕过「不能删根目录」
+        assert!(ensure_inside_workspace(&root, &root.join("sub/..")).is_err());
+        // 示例目录：uuid 不能穿越
+        assert!(example_path(&root, "../../x", "a.json").is_err());
+        assert!(example_path(&root, "/tmp", "a.json").is_err());
+        assert!(example_path(&root, "0f-uuid_1", "a.json").is_ok());
         let _ = fs::remove_dir_all(&root);
     }
 

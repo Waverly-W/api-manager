@@ -198,6 +198,19 @@ pub fn find_object_by_name<'a>(store: &'a ObjectStore, name: &str) -> Option<&'a
     store.objects.iter().find(|o| o.name == n)
 }
 
+/// 分组标识是相对对象目录的路径（多级用 `/`），只允许普通路径段：
+/// 拒绝绝对路径、`..`、`.` 以及 Windows 盘符前缀，防止写到对象目录之外
+fn is_safe_rel_path(id: &str) -> bool {
+    use std::path::Component;
+    if id.is_empty() {
+        return true;
+    }
+    if id.contains('\\') || id.contains(':') {
+        return false;
+    }
+    Path::new(id).components().all(|c| matches!(c, Component::Normal(_)))
+}
+
 /// 列出对象存储（无文件时返回空）
 pub fn list_objects_impl(root: &Path) -> Result<ObjectStore, String> {
     let dir = root.join(crate::OBJECT_DATA_DIR);
@@ -324,23 +337,12 @@ fn normalize_kind(k: &str) -> String {
 /// 保存时重新计算每个对象的 hash（属性变化后保持一致），
 /// 并修复失效引用（refHash 指向不存在的对象时尝试按名称匹配，否则清空）。
 pub fn save_objects_impl(root: &Path, store: &ObjectStore) -> Result<String, String> {
-    let dir = root.join(crate::OBJECT_DATA_DIR);
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir).map_err(|e| format!("清理对象目录失败: {e}"))?;
+    // 先做全部校验，再清理目录：校验失败时不能已经删掉了旧数据
+    for id in store.groups.iter().map(|g| g.id.as_str()).chain(store.objects.iter().map(|o| o.group.as_str())) {
+        if !is_safe_rel_path(id) {
+            return Err(format!("非法的分组标识: {id}"));
+        }
     }
-    std::fs::create_dir_all(&dir).map_err(|e| format!("创建对象目录失败: {e}"))?;
-
-    // 分组信息（目录代表分组，空分组也建目录）
-    let mut groups: Vec<ObjectGroup> = store.groups.clone();
-    groups.sort_by(|a, b| a.id.cmp(&b.id));
-    groups.dedup_by(|a, b| a.id == b.id);
-    let info_text = serde_json::to_string_pretty(&groups).map_err(|e| format!("序列化分组失败: {e}"))?;
-    std::fs::write(dir.join("__info_obj.json"), info_text)
-        .map_err(|e| format!("写入分组信息失败: {e}"))?;
-    for g in &groups {
-        std::fs::create_dir_all(dir.join(&g.id)).map_err(|e| format!("创建分组目录失败: {e}"))?;
-    }
-
     // 重复对象检测：相同结构（所有 key 组成的 hash 相同）且不同 uuid 的对象视为重复，不做保存
     {
         let mut seen: HashMap<String, &str> = HashMap::new();
@@ -357,6 +359,23 @@ pub fn save_objects_impl(root: &Path, store: &ObjectStore) -> Result<String, Str
             }
             seen.insert(h, &o.uuid);
         }
+    }
+
+    let dir = root.join(crate::OBJECT_DATA_DIR);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("清理对象目录失败: {e}"))?;
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建对象目录失败: {e}"))?;
+
+    // 分组信息（目录代表分组，空分组也建目录）
+    let mut groups: Vec<ObjectGroup> = store.groups.clone();
+    groups.sort_by(|a, b| a.id.cmp(&b.id));
+    groups.dedup_by(|a, b| a.id == b.id);
+    let info_text = serde_json::to_string_pretty(&groups).map_err(|e| format!("序列化分组失败: {e}"))?;
+    std::fs::write(dir.join("__info_obj.json"), info_text)
+        .map_err(|e| format!("写入分组信息失败: {e}"))?;
+    for g in &groups {
+        std::fs::create_dir_all(dir.join(&g.id)).map_err(|e| format!("创建分组目录失败: {e}"))?;
     }
 
     // 重算 hash（结构签名）+ 修复失效引用（uuid 为空时生成稳定标识，兼容旧数据）

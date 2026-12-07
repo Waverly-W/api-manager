@@ -413,3 +413,34 @@ CREATE TABLE `my_users` (
         assert_eq!(loaded.objects.len(), 1);
         assert_eq!(loaded.objects[0].name, "对象eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
     }
+
+    #[test]
+    fn test_save_rejects_unsafe_group_and_keeps_data_on_error() {
+        let root = tmpdir("guard");
+        let mut store = ObjectStore::default();
+        store.objects.push(ObjectDef {
+            name: "A".into(),
+            properties: vec![ObjectProp { key: "x".into(), kind: "String".into(), ..Default::default() }],
+            ..Default::default()
+        });
+        save_objects_impl(&root, &store).unwrap();
+
+        // 分组 id 穿越：拒绝
+        let mut bad = store.clone();
+        bad.groups.push(ObjectGroup { id: "../../evil".into(), name: "e".into(), deprecated: false, order: None });
+        assert!(save_objects_impl(&root, &bad).is_err());
+        let mut bad = store.clone();
+        bad.objects[0].group = "/tmp".into();
+        assert!(save_objects_impl(&root, &bad).is_err());
+
+        // 结构重复：报错，且原有对象不能被删掉
+        let mut dup = store.clone();
+        let mut b = dup.objects[0].clone();
+        b.uuid = "other".into();
+        b.name = "B".into();
+        dup.objects.push(b);
+        assert!(save_objects_impl(&root, &dup).is_err());
+        let loaded = list_objects_impl(&root).unwrap();
+        assert_eq!(loaded.objects.len(), 1);
+        assert_eq!(loaded.objects[0].name, "A");
+    }

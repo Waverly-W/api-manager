@@ -407,10 +407,15 @@ fn example_name_hash(name: &str) -> String {
 }
 
 fn examples_dir(root: &Path, uuid: &str) -> Result<PathBuf, String> {
-    if uuid.trim().is_empty() {
+    let uuid = uuid.trim();
+    if uuid.is_empty() {
         return Err("接口标识为空，无法保存示例".into());
     }
-    Ok(root.join(EXAMPLES_DIR).join(uuid.trim()))
+    // 防目录穿越：uuid 只允许字母数字、`-`、`_`
+    if !uuid.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("非法的接口标识".into());
+    }
+    Ok(root.join(EXAMPLES_DIR).join(uuid))
 }
 
 pub(crate) fn save_example_to(root: &Path, uuid: &str, name: &str, data: ExampleFile) -> Result<String, String> {

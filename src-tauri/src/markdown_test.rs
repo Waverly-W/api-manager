@@ -551,3 +551,14 @@
         assert_eq!(parsed.apis[0].protocol, "udp");
         assert_eq!(parsed.apis[0].net.as_ref().unwrap().port, 9101);
     }
+
+    #[test]
+    fn test_md_to_html_code_fence_lang_is_sanitized() {
+        let html = md_to_html("```x\"><img src=x onerror=alert(1)>\nbody\n```");
+        assert!(!html.contains("<img"), "{html}");
+        assert!(!html.contains("onerror"), "{html}");
+        assert!(html.contains("<pre class=\"lang-x\">"), "{html}");
+        let html = md_to_html("```json\n{\"a\":\"<b>\"}\n```");
+        assert!(html.contains("class=\"lang-json\""), "{html}");
+        assert!(html.contains("&lt;b&gt;"), "{html}");
+    }

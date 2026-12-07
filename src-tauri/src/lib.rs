@@ -964,11 +964,52 @@ fn workspace_root(state: &State<'_, WorkspaceState>) -> Result<PathBuf, String> 
         .ok_or_else(|| "尚未选择工作目录".to_string())
 }
 
+/// 判断 target 是否位于工作区 root 之内（含 root 本身）。
+/// - 拒绝包含 `..` 的路径（`Path::starts_with` 按组件比较、不会解析 `..`，可被 `/ws/../x` 绕过）
+/// - 相对路径视为相对 root
+/// - 对最近一个已存在的祖先做 canonicalize，防止经符号链接逃出工作区
+pub(crate) fn within_workspace(root: &Path, target: &Path) -> bool {
+    use std::path::Component;
+    if target.components().any(|c| matches!(c, Component::ParentDir)) {
+        return false;
+    }
+    let target = if target.is_absolute() { target.to_path_buf() } else { root.join(target) };
+    if !target.starts_with(root) {
+        return false;
+    }
+    let canon_root = match root.canonicalize() {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    let mut existing: &Path = &target;
+    while !existing.exists() {
+        match existing.parent() {
+            Some(p) => existing = p,
+            None => return false,
+        }
+    }
+    match existing.canonicalize() {
+        Ok(p) => p.starts_with(&canon_root),
+        Err(_) => false,
+    }
+}
+
+/// 校验并返回工作区内的路径（含 root 本身），不在工作区内时报错
+pub(crate) fn resolve_in_workspace(root: &Path, target: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(target);
+    let p = if p.is_absolute() { p } else { root.join(p) };
+    if within_workspace(root, &p) {
+        Ok(p)
+    } else {
+        Err("路径不在工作区内".into())
+    }
+}
+
 fn ensure_inside_workspace(root: &Path, target: &Path) -> Result<(), String> {
     if target == root {
         return Err("不能操作工作区根目录".into());
     }
-    if target.starts_with(root) {
+    if within_workspace(root, target) {
         Ok(())
     } else {
         Err("路径不在工作区内".into())
@@ -1453,7 +1494,14 @@ fn read_tree(state: State<'_, WorkspaceState>) -> Result<TreeNode, String> {
 }
 
 #[tauri::command(async)]
-fn read_api(path: String) -> Result<ApiFile, String> {
+fn read_api(state: State<'_, WorkspaceState>, path: String) -> Result<ApiFile, String> {
+    let root = workspace_root(&state)?;
+    let p = resolve_in_workspace(&root, &path)?;
+    read_api_file(&p.to_string_lossy())
+}
+
+/// 读取接口文件（内部使用，调用方负责保证路径可信）
+pub(crate) fn read_api_file(path: &str) -> Result<ApiFile, String> {
     let content = fs::read_to_string(&path).map_err(|e| format!("读取失败: {e}"))?;
     // 仅旧文件（无 responses 字段）需要迁移补全；显式保存过空列表的接口保持原样
     let has_responses = serde_json::from_str::<Value>(&content)
@@ -1469,7 +1517,17 @@ fn read_api(path: String) -> Result<ApiFile, String> {
 }
 
 #[tauri::command]
-fn save_api(path: String, data: ApiFile) -> Result<String, String> {
+fn save_api(state: State<'_, WorkspaceState>, path: String, data: ApiFile) -> Result<String, String> {
+    let root = workspace_root(&state)?;
+    let p = resolve_in_workspace(&root, &path)?;
+    if p == root {
+        return Err("不能写入工作区根目录".into());
+    }
+    save_api_file(p.to_string_lossy().to_string(), data)
+}
+
+/// 写入接口文件（内部使用，调用方负责保证路径可信）
+pub(crate) fn save_api_file(path: String, data: ApiFile) -> Result<String, String> {
     let mut data = data;
     if data.uuid.trim().is_empty() {
         data.uuid = uuid::Uuid::new_v4().to_string();
@@ -1627,8 +1685,10 @@ fn get_current_version(state: State<'_, WorkspaceState>, uuid: String) -> Result
 
 /// 读取某个历史版本文件的原始内容（用于 diff）
 #[tauri::command(async)]
-fn read_api_version(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("读取版本失败: {e}"))
+fn read_api_version(state: State<'_, WorkspaceState>, path: String) -> Result<String, String> {
+    let root = workspace_root(&state)?;
+    let p = resolve_in_workspace(&root, &path)?;
+    fs::read_to_string(&p).map_err(|e| format!("读取版本失败: {e}"))
 }
 
 /// 保存对象版本快照（.object_version/<uuid>/<版本号>.json）
@@ -1726,8 +1786,9 @@ fn restore_api_version(
 }
 
 fn restore_api_version_at(root: &Path, version_path: &str, uuid: &str) -> Result<String, String> {
+    let version_path = resolve_in_workspace(root, version_path)?;
     // 1. 读取选中版本内容
-    let raw = fs::read_to_string(version_path).map_err(|e| format!("读取版本失败: {e}"))?;
+    let raw = fs::read_to_string(&version_path).map_err(|e| format!("读取版本失败: {e}"))?;
     let restored: ApiFile =
         serde_json::from_str(&raw).map_err(|e| format!("版本内容解析失败: {e}"))?;
     // 2. 定位主文件：优先 uuid，其次版本文件自带的 uuid，最后按名称兜底
@@ -1736,9 +1797,9 @@ fn restore_api_version_at(root: &Path, version_path: &str, uuid: &str) -> Result
         .or_else(|| find_api_path_by_name(root, &restored.name))
         .ok_or("未找到该接口文件".to_string())?;
     // 3. 先把当前状态保存为新版本（备份），再写回版本内容
-    let current = read_api(main.to_string_lossy().to_string())?;
+    let current = read_api_file(&main.to_string_lossy())?;
     save_api_version_at(root, current)?;
-    save_api(main.to_string_lossy().to_string(), restored)?;
+    save_api_file(main.to_string_lossy().to_string(), restored)?;
     Ok(main.to_string_lossy().to_string())
 }
 
@@ -1755,7 +1816,7 @@ fn create_api(
     } else {
         PathBuf::from(&dir)
     };
-    if !dir_path.starts_with(&root) {
+    if !within_workspace(&root, &dir_path) {
         return Err("保存位置不在工作区内".into());
     }
     fs::create_dir_all(&dir_path).map_err(|e| format!("创建目录失败: {e}"))?;
@@ -1890,7 +1951,7 @@ fn create_folder(
     } else {
         PathBuf::from(&parent)
     };
-    if !parent_path.starts_with(&root) {
+    if !within_workspace(&root, &parent_path) {
         return Err("保存位置不在工作区内".into());
     }
     fs::create_dir_all(&parent_path).map_err(|e| format!("创建目录失败: {e}"))?;
@@ -1928,7 +1989,7 @@ fn reorder_children(
 ) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let parent_path = PathBuf::from(&parent);
-    if !parent_path.starts_with(&root) || !parent_path.is_dir() {
+    if !within_workspace(&root, &parent_path) || !parent_path.is_dir() {
         return Err("父目录不在工作区内".into());
     }
     let mut info = read_info_file(&parent_path);
@@ -2159,10 +2220,10 @@ fn move_entry_inner(root: &Path, src: &str, dst_dir: &str) -> Result<String, Str
     } else {
         PathBuf::from(dst_dir)
     };
-    if !dst_path.starts_with(root) {
+    if !within_workspace(root, &dst_path) {
         return Err("目标位置不在工作区内".into());
     }
-    if !src_path.starts_with(root) || src_path == root {
+    if !within_workspace(root, &src_path) || src_path == root {
         return Err("路径不在工作区内".into());
     }
     if src_path == dst_path {
@@ -2216,7 +2277,7 @@ fn read_info(state: State<'_, WorkspaceState>, path: String) -> Result<InfoJson,
     if p == root {
         return Ok(read_info_file(&p));
     }
-    if !p.starts_with(&root) {
+    if !within_workspace(&root, &p) {
         return Err("路径不在工作区内".into());
     }
     Ok(read_info_file(&p))
@@ -2230,7 +2291,7 @@ fn save_info(
 ) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let p = PathBuf::from(&path);
-    if !p.starts_with(&root) {
+    if !within_workspace(&root, &p) {
         return Err("路径不在工作区内".into());
     }
     fs::create_dir_all(&p).map_err(|e| format!("创建目录失败: {e}"))?;
@@ -2267,7 +2328,7 @@ fn set_folder_collapsed(
 ) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let p = PathBuf::from(&path);
-    if !p.starts_with(&root) || !p.is_dir() {
+    if !within_workspace(&root, &p) || !p.is_dir() {
         return Err("路径不是工作区内的目录".into());
     }
     write_folder_collapsed(&p, collapsed)

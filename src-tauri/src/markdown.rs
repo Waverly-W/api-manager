@@ -624,7 +624,12 @@ pub fn md_to_html(md: &str) -> String {
                 i += 1;
             }
             i += 1; // 跳过结束 ``` 
-            let cls = if lang.is_empty() { "" } else { &format!(" class=\"lang-{lang}\"") };
+            // 语言标识只保留安全字符，避免 ```"><img onerror=...> 注入属性
+            let lang: String = lang
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | '#'))
+                .collect();
+            let cls = if lang.is_empty() { String::new() } else { format!(" class=\"lang-{lang}\"") };
             let _ = write!(out, "<pre{cls}><code>{}</code></pre>\n", escape_html(buf.trim_end()));
             continue;
         }
@@ -760,7 +765,11 @@ fn strip_prefix<'a>(s: &'a str, p: &str) -> Option<&'a str> {
 }
 
 fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 /// 行内格式：反引号代码 + **加粗**
@@ -1733,7 +1742,7 @@ fn first_fence(text: &str) -> Option<String> {
 // ==================== 测试 ====================
 
 
-use crate::{export, read_api, read_info_file, sanitize_filename, unique_path, workspace_root, WorkspaceState};
+use crate::{export, read_api_file, read_info_file, sanitize_filename, unique_path, workspace_root, WorkspaceState};
 use std::fs;
 use std::path::Path;
 use tauri::{AppHandle, State};
@@ -1770,8 +1779,9 @@ pub(crate) fn render_markdown(text: String) -> String {
 #[tauri::command]
 pub(crate) fn render_api_markdown(state: State<'_, WorkspaceState>, path: String) -> Result<MarkdownDoc, String> {
     let root = workspace_root(&state)?;
+    crate::resolve_in_workspace(&root, &path)?;
     let group = group_of(&path, &root.to_string_lossy());
-    let api = read_api(path)?;
+    let api = read_api_file(&path)?;
     let md = render(&api, &group, false);
     let html = md_to_html(&md);
     Ok(MarkdownDoc { name: api.name, md, html })
@@ -1816,12 +1826,13 @@ pub(crate) fn export_api_markdown(
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let root = workspace_root(&state)?;
+    crate::resolve_in_workspace(&root, &path)?;
     // 分组（目录）走分组 Markdown；接口文件走单接口 Markdown
     let (name, md) = if Path::new(&path).is_dir() {
         group_markdown_doc(&root, &path)?
     } else {
         let group = group_of(&path, &root.to_string_lossy());
-        let api = read_api(path)?;
+        let api = read_api_file(&path)?;
         (api.name.clone(), render(&api, &group, false))
     };
     let fmt = if format.eq_ignore_ascii_case("html") { "html" } else { "md" };
