@@ -239,6 +239,7 @@ fn apifox_api_to_api(name: &str, api_obj: &Value) -> Result<ApiFile, String> {
         .unwrap_or("")
         .to_string();
     Ok(ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -514,6 +515,7 @@ fn apipost_request_to_api(name: &str, node: &Value) -> Result<ApiFile, String> {
         .unwrap_or("")
         .to_string();
     Ok(ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

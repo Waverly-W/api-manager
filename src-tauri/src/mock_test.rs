@@ -3,6 +3,7 @@
     #[test]
     fn test_parse_route_segments() {
         let mut api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

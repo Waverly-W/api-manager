@@ -132,6 +132,26 @@ export default function App() {
     onUpdateAvailable: () => {},
     onOpenEnvEditor: () => setEnvModal(true),
     onMockChanged: (s) => setMock(s),
+    // IDE 插件同步：刷新接口树；当前打开的接口被改动时，无未保存修改则重新读取，否则提示冲突
+    onWorkspaceSynced: (r) => {
+      void reloadTree();
+      if (r.objects > 0) void refreshObjects();
+      void reloadMockIfRunning(mock.running);
+      const touched = !!selectedPath && r.changedPaths.includes(selectedPath);
+      if (touched && dirty) {
+        showToast(t("toast.ideSyncConflict"));
+        return;
+      }
+      if (touched && selectedPath) {
+        readApi(selectedPath)
+          .then((data) => {
+            setApi(data);
+            void refreshVersion(data.uuid);
+          })
+          .catch(() => {});
+      }
+      showToast(t("toast.ideSynced", { created: r.created, updated: r.updated, deprecated: r.deprecated }));
+    },
   });
   const { version, recent, setRecent, updateInfo, showUpdateModal, setShowUpdateModal } = boot;
 

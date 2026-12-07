@@ -1164,6 +1164,7 @@ fn parse_one(block: &str, old_format: bool) -> Result<Option<ApiFile>, String> {
     }
 
     let mut api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

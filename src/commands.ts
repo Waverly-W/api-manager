@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { migrateDocParamsToRows } from "./utils/docParams";
 import type {
+  SyncServerStatus,
   ApiFile,
   AppSettings,
   CustomMock,
@@ -496,6 +497,11 @@ export function mockStop(): Promise<MockStatus> {
 
 export function mockStatus(): Promise<MockStatus> {
   return invoke<MockStatus>("mock_status");
+}
+
+/** IDE 插件同步服务状态（是否运行 / 端口 / 绑定失败原因） */
+export function syncServerStatus(): Promise<SyncServerStatus> {
+  return invoke<SyncServerStatus>("sync_server_status");
 }
 
 export function mockReload(): Promise<MockStatus> {

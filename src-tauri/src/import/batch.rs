@@ -253,6 +253,7 @@ fn apidog_api_to_api(dir: &Path, a: &Value,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -434,6 +435,7 @@ fn bruno_req_to_api(dir: &Path, r: &Value, vars: &HashMap<String, String>,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -609,6 +611,7 @@ fn apizza_api_to_api(dir: &Path, a: &Value, vars: &HashMap<String, String>,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -934,6 +937,7 @@ fn nei_api_to_api(dir: &Path, it: &Value, datatypes: &HashMap<i64, &Value>,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1080,6 +1084,7 @@ fn doclever_api_to_api(dir: &Path, a: &Value,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1203,6 +1208,7 @@ fn io_docs_api_to_api(dir: &Path, a: &Value,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1369,6 +1375,7 @@ fn easydoc_api_to_api(dir: &Path, a: &Value,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1507,6 +1514,7 @@ fn docway_api_to_api(dir: &Path, a: &Value,
         body.raw = serde_json::to_string_pretty(&Value::Object(root_v)).unwrap_or_default();
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1653,6 +1661,7 @@ fn hoppscotch_req_to_api(dir: &Path, r: &Value,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1790,6 +1799,7 @@ fn metersphere_api_to_api(dir: &Path, a: &Value,
         }
     }
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2039,6 +2049,7 @@ fn rap2_interface_to_api(it: &Value) -> ApiFile {
         responses.push(resp_item(200, "成功", &resp_body));
     }
     ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2490,6 +2501,7 @@ fn apidoc_api_to_api(dir: &Path, a: &Value,
     let file_base = sanitize_filename(&name);
     let file_path = unique_path(dir, &file_base, ".json");
     let api_file = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

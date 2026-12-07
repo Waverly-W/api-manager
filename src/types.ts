@@ -231,6 +231,8 @@ export interface ApiFile {
   net?: NetConfig;
   /** MQ（消息队列）连接与消费配置 */
   mq?: MqConfig;
+  /** 来源标识：IDE 插件同步时写入（如 com.foo.UserController#getUser），重复同步时据此匹配接口 */
+  source?: string;
 }
 
 export type DocSource =
@@ -505,6 +507,30 @@ export interface AppSettings {
   recentLimit: number;
   /** 全局快捷键（动作 → 归一化按键，如 ctrl+a；"" 表示未绑定） */
   shortcuts: Record<ShortcutAction, string>;
+  /** 是否启用 IDE 插件同步服务（仅监听 127.0.0.1） */
+  syncServer: boolean;
+  /** IDE 插件同步服务端口 */
+  syncServerPort: number;
+}
+
+/** IDE 插件同步服务状态 */
+export interface SyncServerStatus {
+  running: boolean;
+  port: number | null;
+  error: string | null;
+}
+
+/** IDE 插件同步完成事件（workspace-synced）的载荷 */
+export interface WorkspaceSyncResult {
+  folder: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  deprecated: number;
+  failed: number;
+  objects: number;
+  /** 本次写入过的接口文件绝对路径 */
+  changedPaths: string[];
 }
 
 export const defaultSettings = (): AppSettings => ({
@@ -584,6 +610,8 @@ export const defaultSettings = (): AppSettings => ({
   defaultFolderState: "expanded",
   recentLimit: 5,
   shortcuts: { ...DEFAULT_SHORTCUTS },
+  syncServer: true,
+  syncServerPort: 5051,
 });
 
 export interface HttpRequestData {

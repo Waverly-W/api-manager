@@ -10,6 +10,7 @@ mod request;
 mod net;
 mod tray;
 mod demo;
+mod sync_server;
 
 // ---------- 应用数据目录（统一收纳在 .api-manager 下） ----------
 /// 应用数据根目录（对象 / Mock / 历史 / 版本 / 生成日志 / 示例）
@@ -270,6 +271,9 @@ pub struct ApiFile {
     /// MQ（消息队列）连接与消费配置
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mq: Option<MqConfig>,
+    /// 来源标识：IDE 插件同步时写入（如 com.foo.UserController#getUser），重复同步时据此匹配接口
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 
 /// 报文字段类型：fixed=固定值 / var=变量 / varlen=不定长变量
@@ -1369,6 +1373,16 @@ pub struct AppSettings {
     pub default_folder_state: String,
     /// 最近打开的工作目录数量上限（最少 3）
     pub recent_limit: usize,
+    /// 是否启用 IDE 插件同步服务（仅监听 127.0.0.1，接收插件推送的 OpenAPI 并增量合并）
+    #[serde(default = "default_true")]
+    pub sync_server: bool,
+    /// IDE 插件同步服务端口
+    #[serde(default = "default_sync_server_port")]
+    pub sync_server_port: u32,
+}
+
+fn default_sync_server_port() -> u32 {
+    crate::sync_server::DEFAULT_SYNC_PORT
 }
 
 impl Default for AppSettings {
@@ -1395,6 +1409,8 @@ impl Default for AppSettings {
             language: "zh".into(),
             default_folder_state: "expanded".into(),
             recent_limit: 5,
+            sync_server: true,
+            sync_server_port: default_sync_server_port(),
         }
     }
 }
@@ -1526,6 +1542,8 @@ fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
     }
     write_pretty(&p, &settings)?;
+    // 同步服务开关 / 端口可能变化：按新设置启动、停止或重启
+    crate::sync_server::apply_sync_server(&app);
     Ok(())
 }
 
@@ -2190,6 +2208,7 @@ fn create_api(
     let file_path = unique_path(&dir_path, &file_base, ".json");
 
     let data = ApiFile {
+        source: String::new(),
         uuid: uuid::Uuid::new_v4().to_string(),
         name: display_name,
         // GraphQL 固定 POST + /graphql；MCP（JSON-RPC 2.0 over Streamable HTTP）固定 POST + /mcp；
@@ -2887,9 +2906,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(WorkspaceState::default())
         .manage(MockRunState::default())
+        .manage(crate::sync_server::SyncServerState::default())
         .manage(crate::tray::WindowLifecycle::default())
         .setup(|app| {
             crate::tray::setup_tray(app)?;
+            crate::sync_server::apply_sync_server(app.handle());
             // 启动后异步检查 GitHub Releases（延迟 3 秒避免与启动抢资源，失败静默）
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -2924,6 +2945,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_settings,
+            crate::sync_server::sync_server_status,
             save_settings,
             crate::tray::set_language,
             crate::tray::set_display_mode,

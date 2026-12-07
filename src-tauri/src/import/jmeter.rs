@@ -390,6 +390,7 @@ fn jmeter_sampler_to_api(
     let file_base = sanitize_filename(&api_name);
     let file_path = unique_path(dir, &file_base, ".json");
     let api_file = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

@@ -272,6 +272,7 @@ fn yapi_api_to_api(dir: &Path, title: &str, api: &Value,
     let file_base = sanitize_filename(&name);
     let file_path = unique_path(dir, &file_base, ".json");
     let api_file = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

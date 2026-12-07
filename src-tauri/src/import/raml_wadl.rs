@@ -235,6 +235,7 @@ fn raml_method_to_api(
     let file_base = sanitize_filename(&name);
     let file_path = unique_path(dir, &file_base, ".json");
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -412,6 +413,7 @@ fn wadl_method_to_api(dir: &Path, path: &str, method_el: roxmltree::Node,
     let file_base = sanitize_filename(&name);
     let file_path = unique_path(dir, &file_base, ".json");
     let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

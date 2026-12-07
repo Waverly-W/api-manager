@@ -243,7 +243,7 @@ fn tag_target_dir(folder: &Path, tag: &str, tag_dirs: &mut HashMap<String, PathB
 }
 
 /// 对象（operation / path item）上的 servers[0].url（去掉结尾 /）
-fn servers_url(v: &Value) -> Option<String> {
+pub(super) fn servers_url(v: &Value) -> Option<String> {
     v.pointer("/servers/0/url")
         .and_then(|u| u.as_str())
         .map(|u| u.trim().trim_end_matches('/').to_string())
@@ -252,7 +252,7 @@ fn servers_url(v: &Value) -> Option<String> {
 
 /// 解析任意 $ref（#/components/parameters/x、#/components/requestBodies/x、#/definitions/x …），
 /// 支持 JSON Pointer 转义（~1 → /，~0 → ~）；最多跟随 8 层链式引用，解析失败时原样返回
-fn resolve_ref<'a>(v: &'a Value, root: &'a Value) -> &'a Value {
+pub(super) fn resolve_ref<'a>(v: &'a Value, root: &'a Value) -> &'a Value {
     let mut cur = v;
     for _ in 0..8 {
         let Some(r) = cur.get("$ref").and_then(|x| x.as_str()) else {
@@ -285,7 +285,7 @@ fn resolve_ref<'a>(v: &'a Value, root: &'a Value) -> &'a Value {
 }
 
 /// 拼接 OpenAPI 基础地址：OAS3 取 servers[0].url，Swagger 2.0 取 schemes + host + basePath
-fn openapi_base_url(json: &Value) -> String {
+pub(super) fn openapi_base_url(json: &Value) -> String {
     if let Some(url) = json.pointer("/servers/0/url").and_then(|v| v.as_str()) {
         let trimmed = url.trim_end_matches('/').to_string();
         if !trimmed.is_empty() {
@@ -308,7 +308,7 @@ fn openapi_base_url(json: &Value) -> String {
 
 /// 将 OpenAPI operation 对象转换为 ApiFile
 /// obj_names：文档 schema 名 → 对象管理中的对象名（请求体引用对象时写入接口文档绑定）
-fn openapi_op_to_api(
+pub(super) fn openapi_op_to_api(
     method: &str,
     path: &str,
     op: &Value,
@@ -432,6 +432,7 @@ fn openapi_op_to_api(
     }
 
     Ok(ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -738,17 +739,17 @@ fn schema_sample(schema: &Value, defs: &Value, depth: usize) -> Value {
 
 /// OpenAPI 文档对象导入结果
 #[derive(Default)]
-struct OpenApiObjectResult {
+pub(super) struct OpenApiObjectResult {
     /// 待写入对象管理的新对象（嵌套对象在前，父对象在后）
-    objects: Vec<ObjectDef>,
+    pub(super) objects: Vec<ObjectDef>,
     /// 文档 schema 名 → 对象管理中的对象名（用于接口文档的 Body 对象绑定）
-    name_by_schema: HashMap<String, String>,
+    pub(super) name_by_schema: HashMap<String, String>,
     /// 本次涉及的对象数量（新建 + 复用已有对象）
-    count: usize,
+    pub(super) count: usize,
 }
 
 /// 文档是否包含对象定义（OAS3 components/schemas / Swagger 2.0 definitions）
-fn has_object_schemas(json: &Value) -> bool {
+pub(super) fn has_object_schemas(json: &Value) -> bool {
     json.pointer("/components/schemas")
         .or_else(|| json.get("definitions"))
         .and_then(|v| v.as_object())
@@ -757,7 +758,7 @@ fn has_object_schemas(json: &Value) -> bool {
 }
 
 /// 读取对象分组信息：保持 __info_obj.json 原始内容（避免丢失 order 等字段）
-fn read_object_groups(root: &Path) -> Vec<ObjectGroup> {
+pub(super) fn read_object_groups(root: &Path) -> Vec<ObjectGroup> {
     let p = root.join(crate::OBJECT_DATA_DIR).join("__info_obj.json");
     fs::read_to_string(&p)
         .ok()
@@ -766,7 +767,7 @@ fn read_object_groups(root: &Path) -> Vec<ObjectGroup> {
 }
 
 /// 解析文档级 schema 并转换为对象定义（结构相同则复用已有对象）
-fn build_openapi_objects(store: &ObjectStore, json: &Value, group: &str) -> OpenApiObjectResult {
+pub(super) fn build_openapi_objects(store: &ObjectStore, json: &Value, group: &str) -> OpenApiObjectResult {
     let schemas = json
         .pointer("/components/schemas")
         .or_else(|| json.get("definitions"))

@@ -2,6 +2,7 @@
 
     fn sample_api() -> ApiFile {
         ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -210,6 +211,7 @@
     fn render_expands_object_children() {
         // 回归：类型为 Object 的字段必须展开下级字段（否则「值/子字段不显示」）
         let mut api = crate::ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -287,6 +289,7 @@
     fn render_net_packet_roundtrip() {
         // TCP / UDP：文档用「报文结构」（封包 / 解包）代替 HTTP 参数，且导出→导入自洽
         let api = ApiFile {
+            source: String::new(),
             pack: vec![
                 PacketField {
                     key: "magic".into(),

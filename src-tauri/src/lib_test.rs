@@ -450,6 +450,7 @@
         fs::create_dir_all(&sub).unwrap();
 
         let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -511,6 +512,7 @@
     #[test]
     fn ensure_responses_migrates_old_files() {
         let mut api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -566,6 +568,7 @@
         let g = base.join("用户管理");
         fs::create_dir_all(&g).unwrap();
         let a = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -619,6 +622,7 @@
         let _ = fs::create_dir_all(base.join("接口"));
         let uuid = "a1b2c3d4-1111-2222-3333-444455556666".to_string();
         let make = |name: &str, desc: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1117,6 +1121,7 @@
         fs::create_dir_all(&root).unwrap();
         // 构造两个接口
         let make = |name: &str, method: &str, path: &str, is_ws: bool| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1477,6 +1482,7 @@
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let make = |name: &str, method: &str, path: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1645,6 +1651,7 @@ let v = export::to_yapi(&apis);
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let make = |name: &str, method: &str, path: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1798,6 +1805,7 @@ let v = export::to_yapi(&apis);
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let make = |name: &str, method: &str, path: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -1930,6 +1938,7 @@ let v = export::to_yapi(&apis);
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let make = |name: &str, method: &str, path: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2322,6 +2331,7 @@ let v = export::to_yapi(&apis);
         fs::create_dir_all(&root).unwrap();
         let src = root.join("创建用户.json");
         let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2371,6 +2381,7 @@ let v = export::to_yapi(&apis);
         .unwrap();
         let mk = |p: &std::path::Path, uuid: &str, name: &str| {
             let api = ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2479,6 +2490,7 @@ let v = export::to_yapi(&apis);
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let mk = |name: &str, method: &str, path: &str, body_mode: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2654,6 +2666,7 @@ let v = export::to_yapi(&apis);
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let mk = |name: &str, method: &str, path: &str| ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
@@ -2967,6 +2980,7 @@ fn kv(key: &str, value: &str) -> KeyValue {
 
 fn ie_api(name: &str, method: &str, path: &str, url: &str) -> ApiFile {
     ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getAppVersion, getRecentWorkspaces, mockStatus } from "../commands";
-import { MockStatus, UpdateInfo } from "../types";
+import { MockStatus, UpdateInfo, WorkspaceSyncResult } from "../types";
 import { setLang } from "../i18n";
 import { normalizeLang } from "./useSettings";
 
@@ -35,6 +35,8 @@ export function useBootstrap(opts: {
   onUpdateAvailable: (info: UpdateInfo) => void;
   onOpenEnvEditor: () => void;
   onMockChanged: (s: MockStatus) => void;
+  /** IDE 插件同步写入了工作区（刷新接口树 / 当前接口 / 对象） */
+  onWorkspaceSynced: (r: WorkspaceSyncResult) => void;
 }) {
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -110,6 +112,8 @@ export function useBootstrap(opts: {
           .then((s) => optsRef.current.onMockChanged(s))
           .catch(() => {});
       }),
+      // IDE 插件推送的 OpenAPI 已合并进工作区
+      subscribe<WorkspaceSyncResult>("workspace-synced", (r) => optsRef.current.onWorkspaceSynced(r)),
     ];
     return () => offs.forEach((off) => off());
   }, []);

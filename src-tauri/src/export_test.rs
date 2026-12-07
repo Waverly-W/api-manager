@@ -3,6 +3,7 @@
 
     fn sample() -> ApiFile {
         ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,

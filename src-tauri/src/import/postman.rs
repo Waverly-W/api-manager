@@ -345,6 +345,7 @@ fn postman_request_to_api(name: &str, request: &Value) -> Result<ApiFile, String
         .to_string();
 
     Ok(ApiFile {
+        source: String::new(),
         pack: vec![],
         unpack: vec![],
         net: None,
