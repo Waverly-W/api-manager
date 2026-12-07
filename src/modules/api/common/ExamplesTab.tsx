@@ -15,7 +15,7 @@ import {
   readExample,
   renameExample,
 } from "../../../commands";
-import { highlightJson } from "../http/Response";
+import { prepareJsonDisplay } from "../../../utils/jsonFormat";
 import { CopyBtn } from "./CopyBtn";
 import { useT } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
@@ -59,17 +59,18 @@ function BodyView({ text }: { text: string }) {
   if (!t) return <div className="examples-empty">{T("examples.emptyBody")}</div>;
   const isJson = t.startsWith("{") || t.startsWith("[");
   if (isJson) {
-    try {
-      const pretty = JSON.stringify(JSON.parse(t), null, 2);
+    // 保留数字 / 字符串原文的格式化 + 单遍高亮；超过高亮阈值时纯文本渲染
+    const d = prepareJsonDisplay(t);
+    if (d.formatted) {
+      if (d.html === null) return <pre className="examples-body json-view">{d.text}</pre>;
       return (
         <div
           className="examples-body json-view"
-          dangerouslySetInnerHTML={{ __html: highlightJson(pretty) }}
+          dangerouslySetInnerHTML={{ __html: d.html }}
         />
       );
-    } catch {
-      /* 非 JSON，走原文 */
     }
+    /* 非 JSON，走原文 */
   }
   return <pre className="examples-body examples-pre">{text}</pre>;
 }

@@ -1,5 +1,6 @@
+import { useMemo } from "react";
 import { HistoryDetail as HistoryDetailType } from "../../commands";
-import { highlightJson } from "../api/http/Response";
+import { prepareJsonDisplay } from "../../utils/jsonFormat";
 import { useT } from "../../i18n";
 
 function statusClass(status: number) {
@@ -14,12 +15,12 @@ function methodClass(method: string) {
   return `method-${method.toLowerCase()}`;
 }
 
-function prettyBody(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
+
+/** 响应体：JSON 格式化（保留数字原文）+ 高亮；非 JSON 或超过高亮阈值时按纯文本渲染 */
+function JsonPre({ text }: { text: string }) {
+  const d = useMemo(() => prepareJsonDisplay(text), [text]);
+  if (d.html === null) return <pre className="history-pre">{d.text}</pre>;
+  return <pre className="history-pre" dangerouslySetInnerHTML={{ __html: d.html }} />;
 }
 
 /** 安全 decodeURIComponent（解码失败时返回原样） */
@@ -134,10 +135,7 @@ export function HistoryDetail({
             )}
             <div className="history-section-sub">{t("historyDetail.recvMsg")}</div>
             {detail.respBody ? (
-              <pre
-                className="history-pre"
-                dangerouslySetInnerHTML={{ __html: highlightJson(prettyBody(detail.respBody)) }}
-              />
+              <JsonPre text={detail.respBody} />
             ) : (
               <div className="history-section-empty">{t("historyDetail.none")}</div>
             )}
@@ -212,10 +210,7 @@ export function HistoryDetail({
         </div>
         <div className="history-section">
           <div className="history-section-title">{t("historyDetail.respBody")}</div>
-          <pre
-            className="history-pre"
-            dangerouslySetInnerHTML={{ __html: highlightJson(prettyBody(detail.respBody)) }}
-          />
+          <JsonPre text={detail.respBody} />
         </div>
       </div>
       )}

@@ -11,6 +11,7 @@ import MockPicker from "./MockPicker";
 import { Modal } from "../../layout/Modal";
 import { renderMockBody } from "../../../utils/mockData";
 import { prettyXml } from "../../../utils/format";
+import { formatJson as formatJsonText } from "../../../utils/jsonFormat";
 import { WEBHOOK_PRESETS } from "../webhook/templates";
 import { Icon, IconName } from "../../../components/Icon";
 
@@ -426,30 +427,27 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
     setFormatError(null);
     const text = raw.trim();
     if (!text) return;
-    try {
-      onFormatted(JSON.stringify(JSON.parse(text), null, 2));
+    // 逐字符格式化，数字 / 字符串保留原文（长整数不丢精度，转义不展开）
+    const direct = formatJsonText(text);
+    if (direct !== null) {
+      onFormatted(direct);
       return;
-    } catch {
-      // 可能含 {{变量}} 占位符（如 Webhook 平台模板）——先临时替换为普通字符串再格式化，最后还原
     }
-    try {
-      const marks: string[] = [];
-      const mask = (m: string) => {
-        marks.push(m);
-        return `"__PH_${marks.length - 1}__"`;
-      };
-      const masked = text
-        .replace(/"\{\{[^{}]+\}\}"/g, mask)
-        .replace(/\{\{[^{}]+\}\}/g, mask);
-      onFormatted(
-        JSON.stringify(JSON.parse(masked), null, 2).replace(
-          /"__PH_(\d+)__"/g,
-          (_, i: string) => marks[Number(i)]
-        )
-      );
-    } catch {
+    // 可能含 {{变量}} 占位符（如 Webhook 平台模板）——先临时替换为普通字符串再格式化，最后还原
+    const marks: string[] = [];
+    const mask = (m: string) => {
+      marks.push(m);
+      return `"__PH_${marks.length - 1}__"`;
+    };
+    const masked = text
+      .replace(/"\{\{[^{}]+\}\}"/g, mask)
+      .replace(/\{\{[^{}]+\}\}/g, mask);
+    const formatted = formatJsonText(masked);
+    if (formatted === null) {
       setFormatError(t("editor.formatJsonFailed"));
+      return;
     }
+    onFormatted(formatted.replace(/"__PH_(\d+)__"/g, (_, i: string) => marks[Number(i)]));
   };
 
   /** 将原始文本按 XML 格式化（缩进排版）；非合法 XML 时提示错误 */

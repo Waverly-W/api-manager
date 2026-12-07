@@ -3,6 +3,7 @@ import { HttpResult } from "../../../types";
 import { useT } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
 import { prettyHtml, prettyXml } from "../../../utils/format";
+import { prepareJsonDisplay } from "../../../utils/jsonFormat";
 
 interface Props {
   result: HttpResult | null;
@@ -38,34 +39,6 @@ function escapeHtml(s: string) {
     .replace(/>/g, "&gt;");
 }
 
-/** 对 JSON 做简单语法高亮，返回 HTML 片段 */
-export function highlightJson(text: string): string {
-  try {
-    const parsed = JSON.parse(text);
-    const pretty = JSON.stringify(parsed, null, 2);
-    return pretty
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(
-        /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
-        (match) => {
-          let cls = "json-number";
-          if (/^"/.test(match)) {
-            cls = /:$/.test(match) ? "json-key" : "json-string";
-          } else if (/true|false/.test(match)) {
-            cls = "json-boolean";
-          } else if (/null/.test(match)) {
-            cls = "json-null";
-          }
-          return `<span class="${cls}">${match}</span>`;
-        }
-      );
-  } catch {
-    return escapeHtml(text);
-  }
-}
-
 /** 对 HTML / XML 做简单语法高亮，返回 HTML 片段 */
 export function highlightMarkup(text: string): string {
   const esc = escapeHtml(text);
@@ -92,14 +65,6 @@ function detectView(body: string, contentType: string | undefined): View {
   if (t.startsWith("{") || t.startsWith("[")) return "json";
   if (t.startsWith("<")) return /<!doctype|<html|<head|<body/i.test(t) ? "html" : "xml";
   return "text";
-}
-
-function prettyJson(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -146,13 +111,19 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
     return view === "auto" ? detectView(result.body, contentType) : view;
   }, [result, view, contentType]);
 
+  // JSON 视图：逐字符格式化（保留数字 / 字符串原文）+ 单遍高亮；超大响应按阈值跳过高亮 / 格式化
+  const jsonDisplay = useMemo(
+    () => (result && actualView === "json" ? prepareJsonDisplay(result.body) : null),
+    [result, actualView]
+  );
+
   // 实际视图下用于展示的文本：html / xml / json 先做格式化（缩进排版），格式化失败时回退原文
   const formattedText = useMemo(() => {
     if (!result) return null;
     const raw = result.body;
     switch (actualView) {
       case "json":
-        return prettyJson(raw);
+        return jsonDisplay ? jsonDisplay.text : raw;
       case "html":
         try {
           return prettyHtml(raw);
@@ -168,7 +139,7 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
       default:
         return raw;
     }
-  }, [result, actualView]);
+  }, [result, actualView, jsonDisplay]);
 
   const bodyEl = useMemo(() => {
     if (!result || formattedText === null) return null;
@@ -185,16 +156,16 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
           />
         );
       case "json":
+        // 无高亮 HTML（非法 JSON 或超过高亮阈值）时按纯文本节点渲染
+        if (!jsonDisplay || jsonDisplay.html === null)
+          return <div className="json-view">{formattedText}</div>;
         return (
-          <div
-            className="json-view"
-            dangerouslySetInnerHTML={{ __html: highlightJson(formattedText) }}
-          />
+          <div className="json-view" dangerouslySetInnerHTML={{ __html: jsonDisplay.html }} />
         );
       default:
         return null;
     }
-  }, [result, actualView, formattedText]);
+  }, [result, actualView, formattedText, jsonDisplay]);
 
   const handleCopy = async () => {
     if (!result) return;

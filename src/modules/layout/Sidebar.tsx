@@ -166,6 +166,86 @@ function protoLabel(node: TreeNode): string {
   return node.method || "";
 }
 
+/** 没有 Method 的协议：选中任何 Method 过滤时均不匹配 */
+const NO_METHOD_PROTOCOLS = new Set(["websocket", "socketio", "tcp", "udp", "mq"]);
+
+/** 单个节点的过滤结果 */
+interface NodeFilterInfo {
+  /** 自身命中关键词 + 协议 + Method（分组只看关键词） */
+  match: boolean;
+  /** 任意层级后代接口命中关键词 / 协议 / Method（仅查询过滤生效时计算） */
+  childrenMatch: boolean;
+  /** 任意层级后代命中废弃筛选（废弃分组视同其下内容均废弃；仅废弃筛选生效时计算） */
+  depChildrenMatch: boolean;
+  /** 最终是否渲染 */
+  visible: boolean;
+}
+
+interface TreeFilterResult {
+  /** path → 过滤结果 */
+  info: Map<string, NodeFilterInfo>;
+  /** 需要自动展开的分组 path（命中项所在的可见分组） */
+  expand: string[];
+}
+
+/**
+ * 一次后序遍历算出整棵树的过滤结果（O(N)），替代每个分组各自递归子树（O(N·深度)）。
+ * 无任何过滤条件时返回 null（全部可见、无需展开）。
+ */
+function computeTreeFilter(
+  tree: TreeNode | null,
+  filter: string,
+  protocolFilters: string[],
+  methodFilters: string[],
+  depFilter: DepFilter,
+): TreeFilterResult | null {
+  const filtering = !!filter || protocolFilters.length > 0 || methodFilters.length > 0;
+  const depActive = depFilter !== "all";
+  if (!tree || (!filtering && !depActive)) return null;
+  const info = new Map<string, NodeFilterInfo>();
+  const expand: string[] = [];
+  const kwHit = (n: TreeNode) =>
+    !filter ||
+    n.name.toLowerCase().includes(filter) ||
+    (n.endpoint || "").toLowerCase().includes(filter);
+  const depHit = (ed: boolean) => depFilter === "all" || (depFilter === "deprecated" ? ed : !ed);
+
+  /** 返回 [子树内是否有接口命中查询, 子树内（含自身）是否命中废弃筛选] */
+  const walk = (n: TreeNode, inheritedDep: boolean): [boolean, boolean] => {
+    const ed = n.deprecated === true || inheritedDep;
+    const depSelf = depHit(ed);
+    if (n.kind !== "folder") {
+      const proto = n.protocol || "http";
+      const protocolOk = protocolFilters.length === 0 || protocolFilters.includes(proto);
+      const methodOk =
+        methodFilters.length === 0 ||
+        (NO_METHOD_PROTOCOLS.has(proto)
+          ? false
+          : methodFilters.includes((n.method || "").toUpperCase()));
+      const match = protocolOk && methodOk && kwHit(n);
+      info.set(n.path, { match, childrenMatch: false, depChildrenMatch: false, visible: match && depSelf });
+      return [match, depActive && depSelf];
+    }
+    let childrenMatch = false;
+    let depChildrenMatch = false;
+    for (const c of n.children ?? []) {
+      const [h, d] = walk(c, ed);
+      if (h) childrenMatch = true;
+      if (d) depChildrenMatch = true;
+    }
+    if (!filtering) childrenMatch = false;
+    if (!depActive) depChildrenMatch = false;
+    const match = kwHit(n);
+    const visible =
+      (filtering ? childrenMatch : match || childrenMatch) && (depSelf || depChildrenMatch);
+    info.set(n.path, { match, childrenMatch, depChildrenMatch, visible });
+    if (visible && ((filtering && childrenMatch) || (depActive && depChildrenMatch))) expand.push(n.path);
+    return [childrenMatch, depActive && (depSelf || depChildrenMatch)];
+  };
+  for (const c of tree.children ?? []) walk(c, false);
+  return { info, expand };
+}
+
 /** 高级搜索可选的接口协议类型 */
 const PROTOCOL_OPTIONS = [
   { id: "http", label: "HTTP" },
@@ -203,8 +283,6 @@ const METHOD_OPTIONS = [
 /** 树节点操作回调集合（Sidebar 内一次性创建，引用稳定，配合 memo 避免整树重渲染） */
 interface RowActions {
   toggleOpen: (path: string, open: boolean) => void;
-  /** 搜索 / 筛选命中时自动展开（只改内存，不写 __info.json） */
-  expand: (path: string) => void;
   select: (node: TreeNode) => void;
   newApi: (parent: string) => void;
   rename: (node: TreeNode) => void;
@@ -257,9 +335,7 @@ const NodeRow = memo(function NodeRow({
   openStore,
   actions,
   filter,
-  protocolFilters,
-  methodFilters,
-  depFilter,
+  filterInfo,
   depInherited,
   dragSrc,
   dragOver,
@@ -271,12 +347,8 @@ const NodeRow = memo(function NodeRow({
   openStore: OpenStore;
   actions: RowActions;
   filter: string;
-  /** 高级搜索：按接口协议类型多选过滤（空数组 = 不过滤） */
-  protocolFilters: string[];
-  /** 高级搜索：按接口 Method 多选过滤（空数组 = 不过滤） */
-  methodFilters: string[];
-  /** 废弃状态筛选选项 */
-  depFilter: DepFilter;
+  /** 顶层一次算出的整树过滤结果（关键词 / 协议 / Method / 废弃筛选）；null = 无过滤，全部可见 */
+  filterInfo: TreeFilterResult | null;
   /** 父级分组是否已废弃（子节点继承渲染样式） */
   depInherited: boolean;
   dragSrc: string | null;
@@ -288,90 +360,14 @@ const NodeRow = memo(function NodeRow({
   const isFolder = node.kind === "folder";
   // WebSocket 接口无 HTTP method
   const isWs = node.protocol === "websocket";
-  // MQ 接口同样没有 Method（只有 MQ 类型 / Topic）
-  const isMq = node.protocol === "mq";
   // 展开状态提升到 Sidebar 顶层（openStore），导入/刷新重建树后保持不变；只订阅自身 path
   const storedOpen = useSyncExternalStore(openStore.subscribe, () => openStore.get(node.path));
   const open = storedOpen ?? node.collapsed !== true;
   // 已废弃：自身标记或继承自上层已废弃分组
   const deprecated = node.deprecated === true || depInherited;
 
-  const protocolOk =
-    isFolder ||
-    protocolFilters.length === 0 ||
-    protocolFilters.includes(node.protocol || "http");
-  // WebSocket / GraphQL 接口无 Method：选中任何 Method 均不匹配
-  const methodOk =
-    isFolder ||
-    methodFilters.length === 0 ||
-    (isWs || isMq ? false : methodFilters.includes((node.method || "").toUpperCase()));
-
-  const matches =
-    protocolOk &&
-    methodOk &&
-    (!filter ||
-      node.name.toLowerCase().includes(filter) ||
-      (node.endpoint || "").toLowerCase().includes(filter));
-
-  // 深度搜索：任意层级的后代命中关键词 / 命中协议+Method 过滤（导入的接口常嵌套在 导入分组→tag 分组 下）
-  const childrenMatch = useMemo(() => {
-    if (!isFolder || !node.children) return false;
-    if (!filter && protocolFilters.length === 0 && methodFilters.length === 0) return false;
-    const hit = (n: TreeNode): boolean => {
-      if (n.kind === "folder") return !!n.children && n.children.some(hit);
-      const pOk =
-        protocolFilters.length === 0 || protocolFilters.includes(n.protocol || "http");
-      const mOk =
-        methodFilters.length === 0 ||
-        (n.protocol === "websocket" ||
-        n.protocol === "socketio" ||
-        n.protocol === "tcp" ||
-        n.protocol === "udp" ||
-        n.protocol === "mq"
-          ? false
-          : methodFilters.includes((n.method || "").toUpperCase()));
-      return (
-        pOk &&
-        mOk &&
-        (n.name.toLowerCase().includes(filter) ||
-          (n.endpoint || "").toLowerCase().includes(filter))
-      );
-    };
-    return node.children.some(hit);
-  }, [isFolder, node.children, filter, protocolFilters, methodFilters]);
-
-  // 废弃状态筛选：自身命中 / 后代命中（递归，废弃分组视同其下内容均废弃）
-  const depSelf =
-    depFilter === "all" || (depFilter === "deprecated" ? deprecated : !deprecated);
-  const depChildrenMatch = useMemo(() => {
-    if (!isFolder || !node.children) return false;
-    if (depFilter === "all") return false;
-    const hit = (n: TreeNode, inherited: boolean): boolean => {
-      const ed = n.deprecated === true || inherited;
-      if (depFilter === "deprecated" ? ed : !ed) return true;
-      if (n.kind === "folder" && n.children) return n.children.some((c) => hit(c, ed));
-      return false;
-    };
-    return node.children.some((c) => hit(c, deprecated));
-  }, [isFolder, node.children, depFilter, deprecated]);
-
-  // 查询过滤生效时（关键词 / 协议 / Method），隐藏没有命中后代的分组（空分组）
-  const filtering = !!filter || protocolFilters.length > 0 || methodFilters.length > 0;
-  const visible =
-    (isFolder && filtering ? childrenMatch : matches || childrenMatch) &&
-    (depSelf || depChildrenMatch);
-
-  // 搜索 / 协议 / Method 过滤 / 废弃筛选命中时自动展开包含命中项的文件夹，保证结果可见
-  useEffect(() => {
-    if (
-      isFolder &&
-      (((filter || protocolFilters.length > 0 || methodFilters.length > 0) &&
-        childrenMatch) ||
-        (depFilter !== "all" && depChildrenMatch))
-    ) {
-      actions.expand(node.path);
-    }
-  }, [filter, protocolFilters, methodFilters, isFolder, childrenMatch, depFilter, depChildrenMatch, node.path, actions]);
+  // 过滤结果由 Sidebar 顶层一次遍历算好，这里只查表
+  const visible = filterInfo === null || filterInfo.info.get(node.path)?.visible === true;
 
   if (!visible) return null;
 
@@ -558,9 +554,7 @@ const NodeRow = memo(function NodeRow({
               openStore={openStore}
               actions={actions}
               filter={filter}
-              protocolFilters={protocolFilters}
-              methodFilters={methodFilters}
-              depFilter={depFilter}
+              filterInfo={filterInfo}
               depInherited={deprecated}
               dragSrc={dragSrc}
               dragOver={within(dragOver, child.path) ? dragOver : null}
@@ -775,17 +769,36 @@ export function Sidebar(props: Props) {
     (src: string, dst: string, dstIsFolder: boolean, dropPos: "top" | "bottom" | "inside" | null) =>
       void handleDropTarget(src, dst, dstIsFolder, dropPos),
   );
-  const expandFolder = useCallback(
-    (path: string) => {
-      if (openStore.get(path) === true) return;
-      openStore.set((m) => ({ ...m, [path]: true }));
-    },
-    [openStore],
+  /** 整树过滤结果：依赖 tree 与各过滤条件，一次遍历算出（引用稳定，配合 NodeRow 的 memo） */
+  const treeFilterInfo = useMemo(
+    () => computeTreeFilter(tree, treeFilter, protocolFilters, methodFilters, depFilter),
+    [tree, treeFilter, protocolFilters, methodFilters, depFilter],
   );
+  /**
+   * 搜索 / 协议 / Method 过滤 / 废弃筛选命中时，一次性展开包含命中项的分组（只改内存，不写 __info.json）。
+   * 过滤条件不变、仅树刷新时，只展开新进入命中集合的分组，不把用户手动收起的分组重新展开。
+   */
+  const lastExpandRef = useRef<{ key: string; paths: Set<string> }>({ key: "", paths: new Set() });
+  useEffect(() => {
+    const key = JSON.stringify([treeFilter, protocolFilters, methodFilters, depFilter]);
+    const prev = lastExpandRef.current;
+    const paths = new Set(treeFilterInfo?.expand ?? []);
+    lastExpandRef.current = { key, paths };
+    const todo = [...paths].filter((p) => key !== prev.key || !prev.paths.has(p));
+    if (todo.length === 0) return;
+    openStore.set((m) => {
+      let next: Record<string, boolean> | null = null;
+      for (const p of todo) {
+        if (m[p] === true) continue;
+        if (!next) next = { ...m };
+        next[p] = true;
+      }
+      return next ?? m;
+    });
+  }, [treeFilterInfo, treeFilter, protocolFilters, methodFilters, depFilter, openStore]);
   const rowActions = useMemo<RowActions>(
     () => ({
       toggleOpen,
-      expand: expandFolder,
       select: evSelect,
       newApi: evNewApi,
       rename: evRename,
@@ -800,7 +813,7 @@ export function Sidebar(props: Props) {
     }),
     // useEvent 返回的引用恒定，这里只会创建一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [toggleOpen, expandFolder],
+    [toggleOpen],
   );
 
   // 右键菜单：点击任意处 / Esc / 滚动时关闭
@@ -1041,9 +1054,7 @@ export function Sidebar(props: Props) {
                 openStore={openStore}
                 actions={rowActions}
                 filter={treeFilter}
-                protocolFilters={protocolFilters}
-                methodFilters={methodFilters}
-                depFilter={depFilter}
+                filterInfo={treeFilterInfo}
                 depInherited={false}
                 dragSrc={dragSrc}
                 dragOver={within(dragOver, child.path) ? dragOver : null}

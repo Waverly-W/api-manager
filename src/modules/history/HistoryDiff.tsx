@@ -3,6 +3,7 @@ import { HistoryDetail as HistoryDetailType } from "../../commands";
 import { useEffect } from "react";
 import { useT } from "../../i18n";
 import { Icon } from "../../components/Icon";
+import { formatJson, JSON_FORMAT_MAX_CHARS } from "../../utils/jsonFormat";
 
 /**
  * 调用结果比对：同一接口（uuid 一致）的两条历史记录逐行 Diff。
@@ -67,10 +68,10 @@ function pretty(text: string): string {
   const t = text.trim();
   if (!t) return "";
   if (t.startsWith("{") || t.startsWith("[")) {
-    try {
-      return JSON.stringify(JSON.parse(t), null, 2);
-    } catch {
-      /* 非 JSON，走原文 */
+    // 保留数字 / 字符串原文（长整数不丢精度）；超大文本不格式化
+    if (t.length <= JSON_FORMAT_MAX_CHARS) {
+      const f = formatJson(t);
+      if (f !== null) return f;
     }
   }
   return text;
