@@ -328,3 +328,25 @@ fn test_user_agent_builtin() {
         );
     }
 }
+
+    #[test]
+    fn test_mock_rules_are_bounded() {
+        // 超大数量：钳制到上限，不会耗尽内存
+        let out = render_mock_body(r#"{"list|1-99999999999": [1]}"#, &[]);
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(v["list"].as_array().unwrap().len() <= 1000);
+        // 负数范围：不会 capacity overflow panic
+        let out = render_mock_body(r#"{"a|1--5": [1], "s|-3": "x", "o|-2": {"k": 1}}"#, &[]);
+        assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
+        // 字符串重复：结果长度受限
+        let out = render_mock_body(r#"{"s|99999999": "abcdef"}"#, &[]);
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(v["s"].as_str().unwrap().len() <= 1 << 20);
+        // 极端整数范围 / 小数位：不 panic
+        let out = render_mock_body(
+            r#"{"i": "@integer(-9223372036854775808,9223372036854775807)", "f": "@float(0,1,-1)", "t": "@string(99999999999)"}"#,
+            &[],
+        );
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(v["t"].as_str().unwrap().len() <= 1000);
+    }

@@ -45,11 +45,16 @@ pub(crate) fn pick_file(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn send_request(req: HttpRequestData) -> Result<HttpResult, String> {
+pub(crate) async fn send_request(app: AppHandle, req: HttpRequestData) -> Result<HttpResult, String> {
+    send_request_with(req, crate::verify_ssl_enabled(&app)).await
+}
+
+/// 发送 HTTP 请求。verify_ssl=false 时接受无效 / 自签名证书（由设置「校验 HTTPS 证书」控制，默认开启）
+pub(crate) async fn send_request_with(req: HttpRequestData, verify_ssl: bool) -> Result<HttpResult, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_millis(req.timeout_ms.max(1000)))
         .redirect(reqwest::redirect::Policy::limited(10))
-        .danger_accept_invalid_certs(true)
+        .danger_accept_invalid_certs(!verify_ssl)
         .build()
         .map_err(|e| format!("创建客户端失败: {e}"))?;
 
@@ -149,10 +154,21 @@ pub(crate) async fn send_request(req: HttpRequestData) -> Result<HttpResult, Str
         }
         Err(e) => {
             let time_ms = start.elapsed().as_millis() as u64;
+            // 完整错误链（reqwest 顶层信息不含证书错误细节）
+            let mut chain = e.to_string();
+            let mut src = std::error::Error::source(&e);
+            while let Some(s) = src {
+                chain.push_str(": ");
+                chain.push_str(&s.to_string());
+                src = s.source();
+            }
+            let cert_err = verify_ssl && chain.to_ascii_lowercase().contains("certificate");
             let err = if e.is_timeout() {
                 "请求超时".to_string()
+            } else if cert_err {
+                format!("HTTPS 证书校验失败: {chain}（如为自签名证书，可在「设置」中关闭「校验 HTTPS 证书」）")
             } else if e.is_connect() {
-                format!("连接失败: {e}")
+                format!("连接失败: {chain}")
             } else if e.is_builder() {
                 // URL 无法解析为合法地址（缺少 http(s):// 前缀，或包含未替换的 {{变量}}）
                 format!("URL 格式不正确: {}（请检查是否缺少 http:// 前缀或存在未替换的 {{变量}}）", req.url)

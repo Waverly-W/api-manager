@@ -54,7 +54,7 @@
             form: None,
             timeout_ms: 5000,
         };
-        let res = send_request(req).await.unwrap();
+        let res = send_request_with(req, true).await.unwrap();
         assert!(res.ok);
         assert_eq!(res.status, 200);
         assert_eq!(res.status_text, "OK");
@@ -119,7 +119,7 @@
             ]),
             timeout_ms: 5000,
         };
-        let res = send_request(req).await.unwrap();
+        let res = send_request_with(req, true).await.unwrap();
         server.abort();
         let _ = server.await;
         let _ = fs::remove_file(&file);
@@ -156,7 +156,7 @@
             form: None,
             timeout_ms: 5000,
         };
-        let res = send_request(req).await.unwrap();
+        let res = send_request_with(req, true).await.unwrap();
         server.abort();
         let _ = server.await;
         let _ = fs::remove_file(&file);
@@ -183,7 +183,7 @@
                 form: None,
                 timeout_ms: 3000,
             };
-            let res = send_request(req).await.unwrap();
+            let res = send_request_with(req, true).await.unwrap();
             assert!(!res.ok, "url [{url}] 应失败");
             let err = res.error.unwrap_or_default();
             assert!(
@@ -208,7 +208,7 @@
             form: None,
             timeout_ms: 3000,
         };
-        let res = send_request(req).await.unwrap();
+        let res = send_request_with(req, true).await.unwrap();
         assert!(!res.ok);
         assert!(res.error.is_some());
     }

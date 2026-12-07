@@ -51,6 +51,17 @@ export function MockTab({ settings, patch, customMocks, onAdd, onEdit, onToggle,
 
       <div className="settings-feature">
         <div className="settings-feature-head">
+          <span className="settings-feature-name">{t("settings.mockLan")}</span>
+          <Switch
+            checked={settings.mockLan}
+            onChange={(v) => patch({ mockLan: v })}
+          />
+        </div>
+        <div className="settings-feature-desc">{t("settings.mockLanDesc")}</div>
+      </div>
+
+      <div className="settings-feature">
+        <div className="settings-feature-head">
           <span className="settings-feature-name">{t("settings.customMock")}</span>
           <button type="button" className="btn small" onClick={onAdd}>
             ＋ {t("settings.customMockAdd")}

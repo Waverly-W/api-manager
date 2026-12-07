@@ -1062,6 +1062,11 @@ pub struct AppSettings {
     pub enable_mock: bool,
     /// Mock 服务默认端口
     pub mock_port: u32,
+    /// Mock 服务是否允许局域网访问（false 时仅监听 127.0.0.1）
+    pub mock_lan: bool,
+    /// 发送请求时是否校验 HTTPS 证书（关闭后可访问自签名证书的服务，但有中间人攻击风险）
+    #[serde(default = "default_true")]
+    pub verify_ssl: bool,
     /// 是否同步远程（工作目录为 Git/SVN 仓库时显示同步与提交按钮）
     pub sync_remote: bool,
     /// 是否启用代码生成（编辑区显示「代码」页签）
@@ -1107,6 +1112,8 @@ impl Default for AppSettings {
             enable_version: true,
             enable_mock: true,
             mock_port: 5050,
+            mock_lan: false,
+            verify_ssl: true,
             sync_remote: true,
             enable_codegen: true,
             codegen_lang: "bash".into(),
@@ -1219,6 +1226,16 @@ pub(crate) fn set_display_mode(app: &AppHandle, mode: &str) -> Result<(), String
     crate::tray::update_tray_theme_item(app);
     let _ = app.emit("display-mode-changed", normalized);
     Ok(())
+}
+
+/// Mock 服务是否允许局域网访问（读取应用设置，读取失败按关闭处理）
+pub(crate) fn mock_lan_enabled(app: &AppHandle) -> bool {
+    load_settings(app.clone()).map(|s| s.mock_lan).unwrap_or(false)
+}
+
+/// 发送请求是否校验 HTTPS 证书（读取应用设置，读取失败按开启处理）
+pub(crate) fn verify_ssl_enabled(app: &AppHandle) -> bool {
+    load_settings(app.clone()).map(|s| s.verify_ssl).unwrap_or(true)
 }
 
 #[tauri::command(async)]

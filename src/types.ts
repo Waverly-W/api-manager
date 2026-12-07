@@ -474,6 +474,10 @@ export interface AppSettings {
   enableVersion: boolean;
   enableMock: boolean;
   mockPort: number;
+  /** Mock 服务是否允许局域网访问（false 时仅监听 127.0.0.1） */
+  mockLan: boolean;
+  /** 发送请求时是否校验 HTTPS 证书 */
+  verifySsl: boolean;
   syncRemote: boolean;
   enableCodegen: boolean;
   codegenLang: string; // 代码生成默认语言（bash / python / c / cpp / java / csharp / ...）
@@ -508,6 +512,8 @@ export const defaultSettings = (): AppSettings => ({
   enableVersion: true,
   enableMock: true,
   mockPort: 5050,
+  mockLan: false,
+  verifySsl: true,
   syncRemote: true,
   enableCodegen: true,
   codegenLang: "bash",

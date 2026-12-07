@@ -29,6 +29,17 @@ export function HeadersTab({ settings, patch }: SettingsTabProps) {
           </div>
         )}
       </div>
+
+      <div className="settings-feature">
+        <div className="settings-feature-head">
+          <span className="settings-feature-name">{t("settings.verifySsl")}</span>
+          <Switch
+            checked={settings.verifySsl}
+            onChange={(v) => patch({ verifySsl: v })}
+          />
+        </div>
+        <div className="settings-feature-desc">{t("settings.verifySslDesc")}</div>
+      </div>
     </SettingsSection>
   );
 }

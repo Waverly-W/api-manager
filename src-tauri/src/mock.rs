@@ -308,7 +308,9 @@ pub async fn start_mock(app: &AppHandle, port: u16) -> Result<MockStatus, String
         .fallback(mock_handler)
         .layer(CorsLayer::permissive());
 
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
+    // 默认只监听本机；局域网访问需在设置中显式开启（Mock 响应可能含环境变量等敏感数据）
+    let host = if crate::mock_lan_enabled(app) { "0.0.0.0" } else { "127.0.0.1" };
+    let listener = tokio::net::TcpListener::bind((host, port))
         .await
         .map_err(|e| format!("端口 {port} 绑定失败: {e}"))?;
     let addr = listener
@@ -322,13 +324,17 @@ pub async fn start_mock(app: &AppHandle, port: u16) -> Result<MockStatus, String
     let run_state = app.state::<MockRunState>();
     *run_state.running.lock().unwrap() = true;
     *run_state.port.lock().unwrap() = Some(addr.port());
-    // 本机局域网 IP（UDP connect 不发送数据，仅用于探测路由）；失败时回退 127.0.0.1
-    let lan = std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| {
-            s.connect("8.8.8.8:80")?;
-            Ok(s.local_addr()?.ip().to_string())
-        })
-        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    // 允许局域网访问时展示本机局域网 IP（UDP connect 不发送数据，仅用于探测路由），否则展示 127.0.0.1
+    let lan = if host == "0.0.0.0" {
+        std::net::UdpSocket::bind("0.0.0.0:0")
+            .and_then(|s| {
+                s.connect("8.8.8.8:80")?;
+                Ok(s.local_addr()?.ip().to_string())
+            })
+            .unwrap_or_else(|_| "127.0.0.1".to_string())
+    } else {
+        "127.0.0.1".to_string()
+    };
     *run_state.addr.lock().unwrap() = Some(format!("http://{lan}:{}", addr.port()));
     *run_state.route_count.lock().unwrap() = routes_arc.read().map(|r| r.len()).unwrap_or(0);
     *run_state.routes.lock().unwrap() = Some(routes_arc);
@@ -580,8 +586,9 @@ async fn mock_handler(
         tokio::time::sleep(Duration::from_millis(route.delay_ms)).await;
     }
 
-    // 模板替换
-    let mut body = route.body.clone();
+    // 模板替换。顺序很重要：先替换全局环境变量，再填入请求参数——
+    // 否则请求里带的 `?x={{token}}` 会被当成模板再展开，任何人都能读出环境变量
+    let mut body = apply_env_vars(&route.body, &state.envs.read().unwrap_or_else(|e| e.into_inner()));
     for (k, v) in &params {
         body = body.replace(&format!("{{{{path.{k}}}}}"), v);
     }
@@ -590,9 +597,6 @@ async fn mock_handler(
     }
     body = body.replace("{{method}}", method.as_str());
     body = body.replace("{{path}}", &path);
-
-    // 全局环境变量 {{key}}
-    body = apply_env_vars(&body, &state.envs.read().unwrap_or_else(|e| e.into_inner()));
 
     // mock.js 占位符 + 自定义占位符渲染（响应体支持 @cname / @integer(1,100) / "list|1-5": […] 等语法）
     let customs = list_custom_mocks_impl(&state.root);
@@ -709,7 +713,20 @@ fn mock_rand_range(a: i64, b: i64) -> i64 {
     if b <= a {
         return a;
     }
-    a + (mock_rnd_u64() % ((b - a + 1) as u64)) as i64
+    // i128 计算跨度，避免 @integer(i64::MIN, i64::MAX) 时 b-a+1 溢出回绕成 0 再 % 0 panic
+    let span = (b as i128 - a as i128 + 1) as u128;
+    (a as i128 + (mock_rnd_u64() as u128 % span) as i128) as i64
+}
+
+/// Mock 规则生成数量 / 长度上限：规则来自接口配置，也可能经请求参数注入，
+/// 不设上限时 `"list|1-99999999999"`、`@string(99999999999)` 会耗尽内存使整个应用退出
+const MOCK_MAX_COUNT: i64 = 1000;
+/// 单个字符串规则（`"s|n": "x"`）生成结果的最大字节数
+const MOCK_MAX_STRING_BYTES: usize = 1 << 20;
+
+/// 把规则里的数量钳制到 [0, MOCK_MAX_COUNT]（负数也不会转成巨大的 usize）
+fn mock_count(n: i64) -> usize {
+    n.clamp(0, MOCK_MAX_COUNT) as usize
 }
 
 fn mock_pick<T: Clone>(arr: &[T]) -> T {
@@ -1006,7 +1023,7 @@ fn builtin_mock_value(name: &str, args: &str) -> Option<String> {
         "float" => {
             let a = arg_num(0, 0) as f64;
             let b = arg_num(1, 100) as f64;
-            let dp = arg_num(2, 2) as usize;
+            let dp = arg_num(2, 2).clamp(0, 10) as usize;
             let v = a + mock_rnd() * (b - a);
             format!("{:.dp$}", v, dp = dp)
         }
@@ -1079,7 +1096,7 @@ fn builtin_mock_value(name: &str, args: &str) -> Option<String> {
         ),
         "avatar" => format!("https://i.pravatar.cc/150?u={}", mock_guid().replace('-', "")),
         "string" => {
-            let n = mock_rand_range(1, arg_num(0, 8).max(1)) as usize;
+            let n = mock_count(mock_rand_range(1, arg_num(0, 8).max(1)));
             let chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
             (0..n).map(|_| chars.as_bytes()[mock_rand_range(0, chars.len() as i64 - 1) as usize] as char).collect()
         }
@@ -1203,8 +1220,8 @@ fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock])
                 return render_mock_value(&mock_pick(arr), customs);
             }
             let n = parse_mock_range(rule)
-                .map(|(a, b, _)| mock_rand_range(a, b) as usize)
-                .or_else(|| rule.parse::<usize>().ok());
+                .map(|(a, b, _)| mock_count(mock_rand_range(a, b)))
+                .or_else(|| rule.parse::<i64>().ok().map(mock_count));
             if let Some(n) = n {
                 if arr.is_empty() {
                     return Value::Array(vec![]);
@@ -1220,10 +1237,12 @@ fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock])
         }
         Value::String(s) => {
             let n = parse_mock_range(rule)
-                .map(|(a, b, _)| mock_rand_range(a, b) as usize)
-                .or_else(|| rule.parse::<usize>().ok());
+                .map(|(a, b, _)| mock_count(mock_rand_range(a, b)))
+                .or_else(|| rule.parse::<i64>().ok().map(mock_count));
             if let Some(n) = n {
-                return Value::String(render_mock_string(s, customs).repeat(n));
+                let unit = render_mock_string(s, customs);
+                let n = if unit.is_empty() { 0 } else { n.min(MOCK_MAX_STRING_BYTES / unit.len()) };
+                return Value::String(unit.repeat(n));
             }
             Value::String(render_mock_string(s, customs))
         }
@@ -1242,9 +1261,9 @@ fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock])
         }
         Value::Object(map) => {
             let (n, is_rule) = match parse_mock_range(rule) {
-                Some((a, b, _)) => (mock_rand_range(a, b) as usize, true),
-                None => match rule.parse::<usize>() {
-                    Ok(c) => (c, true),
+                Some((a, b, _)) => (mock_count(mock_rand_range(a, b)), true),
+                None => match rule.parse::<i64>() {
+                    Ok(c) => (mock_count(c), true),
                     Err(_) => (0, false),
                 },
             };
