@@ -126,8 +126,8 @@ export default function App() {
   // ---------- 启动（版本/托盘事件/主题） ----------
   const boot = useBootstrap({
     displayMode: settings.displayMode,
-    onLanguageChanged: (lang) => settingsHook.setSettingsRaw({ ...settings, language: lang }),
-    onDisplayModeChanged: (mode) => settingsHook.setSettingsRaw({ ...settings, displayMode: mode }),
+    onLanguageChanged: (lang) => settingsHook.setSettingsRaw((s) => ({ ...s, language: lang })),
+    onDisplayModeChanged: (mode) => settingsHook.setSettingsRaw((s) => ({ ...s, displayMode: mode })),
     onUpdateAvailable: () => {},
     onOpenEnvEditor: () => setEnvModal(true),
     onMockChanged: (s) => setMock(s),

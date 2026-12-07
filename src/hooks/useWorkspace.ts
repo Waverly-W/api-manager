@@ -195,6 +195,8 @@ export function useWorkspace(opts: {
     setTree((t2) => (t2 ? patchNodeMock(t2, selectedPath, !!api.mock?.enabled) : t2));
   }, [selectedPath, api?.mock?.enabled]);
 
+  /** 选中接口的序号（见 selectNode） */
+  const selectSeq = useRef(0);
   /** 选中接口：当前接口有改动先保存，再加载新接口 */
   const selectNode = useCallback(
     async (
@@ -210,10 +212,14 @@ export function useWorkspace(opts: {
           console.error(e);
         }
       }
-      setSelectedPath(node.path);
+      // 连续快速点击时 readApi 的返回顺序不保证：只采用最后一次点击的结果，
+      // 并在读到内容后同时设置 selectedPath 与 api，避免二者错配导致自动保存把 A 的内容写进 C 的文件
+      const seq = ++selectSeq.current;
       const data = await readApi(node.path);
+      if (seq !== selectSeq.current) return;
       // 旧接口文件无 uuid 时自动补一个，保证版本目录与接口一一对应
       if (!data.uuid) data.uuid = crypto.randomUUID();
+      setSelectedPath(node.path);
       setApi(data);
       setDirty(false);
       void refreshVersion(data.uuid);

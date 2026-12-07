@@ -26,6 +26,15 @@ export function useRequests(opts: {
   /** 发送请求时的接口快照（用于保存示例时记录 path/query 结构化参数） */
   const [lastApiSnapshot, setLastApiSnapshot] = useState<ApiFile | null>(null);
   const [sending, setSending] = useState(false);
+  /**
+   * 发送序号：每次发送、每次切换接口都 +1。请求返回时序号已变说明用户已切走，
+   * 结果不再写入响应区（否则 A 的响应会显示在 B 下，「保存为示例」也会存到 B）
+   */
+  const sendSeq = useRef(0);
+  useEffect(() => {
+    sendSeq.current += 1;
+    setSending(false);
+  }, [api?.uuid]);
   const [hideResponse, setHideResponse] = useState(false);
   /** 示例保存版本号：保存示例成功后 +1，驱动 Editor「示例」角标刷新计数 */
   const [exampleVersion, setExampleVersion] = useState(0);
@@ -302,6 +311,8 @@ export function useRequests(opts: {
 
   const handleSend = async () => {
     if (!api) return;
+    const seq = ++sendSeq.current;
+    const isCurrent = () => seq === sendSeq.current;
     setSending(true);
     try {
       // 当前激活环境的变量表
@@ -415,9 +426,11 @@ export function useRequests(opts: {
         if (packet.bytes.length === 0) throw new Error(t("net.payloadEmpty"));
         const target = `${net.host.trim()}:${net.port}`;
         const res = await netSend(api.protocol, net.host.trim(), net.port, packet.hex, net.timeoutMs);
-        setNetResult(res);
-        setLastRequest({ method: api.protocol.toUpperCase(), url: target, headers: [], body: packet.hex, timeoutMs: net.timeoutMs });
-        setLastApiSnapshot(api);
+        if (isCurrent()) {
+          setNetResult(res);
+          setLastRequest({ method: api.protocol.toUpperCase(), url: target, headers: [], body: packet.hex, timeoutMs: net.timeoutMs });
+          setLastApiSnapshot(api);
+        }
         try {
           await saveHistory({
             method: api.protocol.toUpperCase(),
@@ -469,9 +482,11 @@ export function useRequests(opts: {
         timeoutMs: 30000,
       };
       const res = await sendRequest(req);
-      setResponse(res);
-      setLastRequest(req);
-      setLastApiSnapshot(api);
+      if (isCurrent()) {
+        setResponse(res);
+        setLastRequest(req);
+        setLastApiSnapshot(api);
+      }
       // 每次请求都保存到 .history 目录（按天分文件）
       try {
         await saveHistory({
@@ -494,9 +509,11 @@ export function useRequests(opts: {
         console.error("保存请求历史失败", e);
       }
     } catch (e) {
-      setResponse({ ok: false, status: 0, statusText: "", headers: [], body: "", timeMs: 0, size: 0, url: "", error: String(e) });
+      if (isCurrent()) {
+        setResponse({ ok: false, status: 0, statusText: "", headers: [], body: "", timeMs: 0, size: 0, url: "", error: String(e) });
+      }
     } finally {
-      setSending(false);
+      if (isCurrent()) setSending(false);
     }
   };
 

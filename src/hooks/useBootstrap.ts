@@ -1,10 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getAppVersion, getRecentWorkspaces, mockStatus } from "../commands";
 import { MockStatus, UpdateInfo } from "../types";
 import { setLang } from "../i18n";
 import { normalizeLang } from "./useSettings";
+
+/**
+ * 订阅 Tauri 事件，返回取消函数。
+ * listen 是异步的：若组件在 listen 返回前已卸载（如 StrictMode 双调用），返回后立即注销，避免重复监听。
+ */
+function subscribe<T = unknown>(name: string, cb: (payload: T) => void): () => void {
+  let disposed = false;
+  let off: (() => void) | undefined;
+  listen<T>(name, (e) => cb(e.payload))
+    .then((u) => {
+      if (disposed) u();
+      else off = u;
+    })
+    .catch(() => {});
+  return () => {
+    disposed = true;
+    off?.();
+  };
+}
 
 /**
  * 应用启动：版本号、最近打开目录、托盘事件监听、Mock 状态、主题跟随。
@@ -17,6 +36,8 @@ export function useBootstrap(opts: {
   onOpenEnvEditor: () => void;
   onMockChanged: (s: MockStatus) => void;
 }) {
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
   const [version, setVersion] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -63,71 +84,34 @@ export function useBootstrap(opts: {
     getCurrentWindow().setTitle(title).catch(() => {});
   }, [version]);
 
-  // 托盘菜单切换语言后，前端同步刷新文案与设置状态
+  // 托盘事件：监听只注册一次，回调统一通过 optsRef 取最新的 opts，避免闭包拿到首帧的旧状态
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      unlisten = await listen("language-changed", (e) => {
-        const lang = normalizeLang(e.payload);
+    const offs = [
+      // 托盘菜单切换语言后，前端同步刷新文案与设置状态
+      subscribe<unknown>("language-changed", (payload) => {
+        const lang = normalizeLang(payload);
         setLang(lang);
-        opts.onLanguageChanged(lang);
-      });
-    })();
-    return () => unlisten?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 托盘菜单切换显示模式后，前端同步设置并刷新主题
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      unlisten = await listen("display-mode-changed", (e) => {
-        opts.onDisplayModeChanged(String(e.payload));
-      });
-    })();
-    return () => unlisten?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 托盘检查更新发现新版本后，弹出更新提醒弹窗
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      unlisten = await listen("update-available", (e) => {
-        const info = e.payload as UpdateInfo;
+        optsRef.current.onLanguageChanged(lang);
+      }),
+      // 托盘菜单切换显示模式后，前端同步设置并刷新主题
+      subscribe<unknown>("display-mode-changed", (payload) => {
+        optsRef.current.onDisplayModeChanged(String(payload));
+      }),
+      // 托盘检查更新发现新版本后，弹出更新提醒弹窗
+      subscribe<UpdateInfo>("update-available", (info) => {
         setUpdateInfo(info);
-        opts.onUpdateAvailable(info);
-      });
-    })();
-    return () => unlisten?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 托盘菜单点击「环境变量」-> 打开环境变量编辑器
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      unlisten = await listen("open-env-editor", () => opts.onOpenEnvEditor());
-    })();
-    return () => unlisten?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 托盘 Mock 服务启动/停止后，主页面联动刷新状态并提示
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      unlisten = await listen("mock-status-changed", async () => {
-        try {
-          const s = await mockStatus();
-          opts.onMockChanged(s);
-        } catch {
-          /* noop */
-        }
-      });
-    })();
-    return () => unlisten?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        optsRef.current.onUpdateAvailable(info);
+      }),
+      // 托盘菜单点击「环境变量」-> 打开环境变量编辑器
+      subscribe("open-env-editor", () => optsRef.current.onOpenEnvEditor()),
+      // 托盘 Mock 服务启动/停止后，主页面联动刷新状态并提示
+      subscribe("mock-status-changed", () => {
+        mockStatus()
+          .then((s) => optsRef.current.onMockChanged(s))
+          .catch(() => {});
+      }),
+    ];
+    return () => offs.forEach((off) => off());
   }, []);
 
   return { version, recent, setRecent, updateInfo, showUpdateModal, setShowUpdateModal };
