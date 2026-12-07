@@ -292,8 +292,9 @@
         assert_eq!(v["paths"]["/api/users"]["post"]["tags"][0], "用户管理");
     }
 
+    /// 同一路径 + 同一方法重复：只保留第一个，不再生成 "/api/users (2)" 这种非法 path
     #[test]
-    fn openapi_keeps_duplicate_path_method() {
+    fn openapi_skips_duplicate_path_method() {
         let mut a2 = sample();
         a2.name = "创建用户(2)".into();
         let apis = vec![
@@ -302,7 +303,8 @@
         ];
         let v = to_openapi("测试", &apis);
         assert_eq!(v["paths"]["/api/users"]["post"]["summary"], "创建用户");
-        assert_eq!(v["paths"]["/api/users (2)"]["post"]["summary"], "创建用户(2)");
+        assert_eq!(v["paths"].as_object().unwrap().len(), 1, "paths: {}", v["paths"]);
+        assert!(v["paths"].as_object().unwrap().keys().all(|k| k.starts_with('/') && !k.contains(' ')));
     }
 
     /// MkDocs 站点：mkdocs.yml（site_name + nav）+ docs/index.md + docs/<分组>/<接口>.md
@@ -360,4 +362,98 @@
             .clone();
         assert!(index.starts_with("# 测试站点"), "index: {index}");
         assert!(index.contains("[创建用户](用户管理/创建用户.md)"), "index: {index}");
+    }
+
+    fn named(name: &str) -> ApiFile {
+        let mut a = sample();
+        a.name = name.into();
+        a
+    }
+
+    fn file_text(files: &[(std::path::PathBuf, String)], rel: &str) -> String {
+        files
+            .iter()
+            .find(|(p, _)| p.to_string_lossy().replace('\\', "/") == rel)
+            .unwrap_or_else(|| panic!("缺少 {rel}"))
+            .1
+            .clone()
+    }
+
+    /// Docsify：重名接口的链接与实际文件名一致；名为 README 的接口不覆盖分组 README.md；
+    /// 名称清洗后为空时不生成 ".md"；链接中的括号 / 空格做 URL 编码
+    #[test]
+    fn docsify_links_match_files() {
+        let g = || vec![("用户".to_string(), false)];
+        let apis = vec![
+            (g(), named("创建用户")),
+            (g(), named("创建用户")),
+            (g(), named("README")),
+            (g(), named("...")),
+            (vec![], named("readme")),
+        ];
+        let files = docsify_files(&apis);
+        let names: Vec<String> = files.iter().map(|(p, _)| p.to_string_lossy().replace('\\', "/")).collect();
+        assert!(names.contains(&"用户/创建用户(2).md".to_string()), "{names:?}");
+        assert!(names.contains(&"用户/README(2).md".to_string()), "{names:?}");
+        assert!(names.contains(&"用户/未命名接口.md".to_string()), "{names:?}");
+        assert!(names.contains(&"readme(2).md".to_string()), "根级 readme 不能覆盖首页 README.md: {names:?}");
+        assert!(!names.iter().any(|n| n.ends_with("/.md") || n == ".md"));
+        // 每个路径只写一次（不会互相覆盖）
+        let mut uniq = names.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(uniq.len(), names.len(), "{names:?}");
+        let group_readme = file_text(&files, "用户/README.md");
+        assert!(group_readme.starts_with("# 用户"), "{group_readme}");
+        assert!(group_readme.contains("(/用户/创建用户%282%29.md)"), "{group_readme}");
+        assert!(group_readme.contains("(/用户/README%282%29.md)"), "{group_readme}");
+        let sidebar = file_text(&files, "_sidebar.md");
+        assert!(sidebar.contains("(/用户/创建用户%282%29.md)"), "{sidebar}");
+        assert!(sidebar.contains("(/readme%282%29.md)"), "{sidebar}");
+        assert!(sidebar.contains("(/用户/未命名接口.md)"), "{sidebar}");
+    }
+
+    /// MkDocs：nav / 首页链接与实际文件名一致；避开 index.md / README.md；空名回退
+    #[test]
+    fn mkdocs_links_match_files() {
+        let apis = vec![
+            (vec![("用户".to_string(), false)], named("创建用户")),
+            (vec![("用户".to_string(), false)], named("创建用户")),
+            (vec![], named("index")),
+            (vec![("用户".to_string(), false)], named("README")),
+            (vec![], named("???")),
+        ];
+        let files = mkdocs_files("站点", &apis);
+        let names: Vec<String> = files.iter().map(|(p, _)| p.to_string_lossy().replace('\\', "/")).collect();
+        assert!(names.contains(&"docs/用户/创建用户(2).md".to_string()), "{names:?}");
+        assert!(names.contains(&"docs/index(2).md".to_string()), "{names:?}");
+        assert!(names.contains(&"docs/用户/README(2).md".to_string()), "{names:?}");
+        assert!(names.contains(&"docs/___.md".to_string()) || names.contains(&"docs/未命名接口.md".to_string()), "{names:?}");
+        let yml = file_text(&files, "mkdocs.yml");
+        assert!(yml.contains("\"用户/创建用户(2).md\""), "{yml}");
+        assert!(yml.contains("\"index(2).md\""), "{yml}");
+        let index = file_text(&files, "docs/index.md");
+        assert!(index.contains("(用户/创建用户%282%29.md)"), "{index}");
+        // 空名 → 未命名接口
+        let files2 = mkdocs_files("站点", &vec![(vec![], named("  "))]);
+        assert!(files2.iter().any(|(p, _)| p.to_string_lossy().replace('\\', "/") == "docs/未命名接口.md"));
+    }
+
+    /// OpenAPI：表单无文件 → x-www-form-urlencoded，有文件 → multipart/form-data（文件字段 format: binary）
+    #[test]
+    fn openapi_form_content_type() {
+        let mut a = sample();
+        a.body = BodyData {
+            mode: "form".into(),
+            raw: String::new(),
+            form: vec![crate::KeyValue { key: "k".into(), value: "v".into(), enabled: true, description: String::new(), is_file: false }],
+            binary_path: String::new(),
+        };
+        let v = to_openapi("t", &vec![(vec![], a.clone())]);
+        assert!(v["paths"]["/api/users"]["post"]["requestBody"]["content"]["application/x-www-form-urlencoded"].is_object());
+        a.body.form.push(crate::KeyValue { key: "f".into(), value: String::new(), enabled: true, description: String::new(), is_file: true });
+        let v = to_openapi("t", &vec![(vec![], a)]);
+        let mp = &v["paths"]["/api/users"]["post"]["requestBody"]["content"]["multipart/form-data"];
+        assert_eq!(mp["schema"]["properties"]["f"]["format"], "binary");
+        assert_eq!(v["servers"][0]["url"], "http://example.com");
     }

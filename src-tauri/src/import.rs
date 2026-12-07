@@ -35,6 +35,76 @@ pub(crate) use self::postman::import_postman_file;
 pub(crate) use self::raml_wadl::{import_raml_file, import_wadl_file};
 pub(crate) use self::yapi::import_yapi_file;
 
+/// 读取导入文件文本：失败时错误信息带上文件名；去掉开头的 UTF-8 BOM
+/// （Windows 记事本等工具保存的 JSON / YAML / XML 常带 BOM，serde_json 会直接解析失败）
+pub(crate) fn read_import_text(file: &Path) -> Result<String, String> {
+    let name = file
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| file.to_string_lossy().to_string());
+    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败（{name}）: {e}"))?;
+    Ok(strip_bom(content))
+}
+
+/// 去掉字符串开头的 UTF-8 BOM（\u{FEFF}）
+pub(crate) fn strip_bom(s: String) -> String {
+    match s.strip_prefix('\u{FEFF}') {
+        Some(rest) => rest.to_string(),
+        None => s,
+    }
+}
+
+/// 目录（递归）下是否有接口文件（跳过 __info.json / __envs.json 与点开头的隐藏项）
+fn dir_has_api_file(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        if crate::is_real_dir(&path) {
+            if dir_has_api_file(&path) {
+                return true;
+            }
+        } else if path.extension().map(|e| e == "json").unwrap_or(false)
+            && name != INFO_FILE
+            && name != crate::ENV_FILE
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 导入结束后的空结果检查：新建的分组目录里一个接口都没有（且没有导入对象）时，
+/// 多半是选错了导入格式。删除本次新建的空分组目录并返回明确错误，避免留下空分组且提示「导入成功」。
+/// 只删除位于工作区根之下的目录（folder 为根本身时不删）。
+pub(crate) fn reject_empty_import(root: &Path, folder: &Path, objects: usize, label: &str) -> Result<(), String> {
+    if objects > 0 || dir_has_api_file(folder) {
+        return Ok(());
+    }
+    if folder != root && folder.starts_with(root) && crate::is_real_dir(folder) {
+        let _ = fs::remove_dir_all(folder);
+    }
+    Err(format!(
+        "{label} 文件中没有可导入的接口，请确认文件内容与所选的导入格式一致"
+    ))
+}
+
+/// 对返回 OpenApiImportResult 的导入函数统一做空结果检查（见 reject_empty_import）
+pub(crate) fn finish_import(
+    root: &Path,
+    result: Result<OpenApiImportResult, String>,
+    label: &str,
+) -> Result<OpenApiImportResult, String> {
+    let r = result?;
+    reject_empty_import(root, Path::new(&r.folder), r.objects, label)?;
+    Ok(r)
+}
+
 /// Postman 导入结果：folder 为新建分组路径，env/vars 为导入的环境变量信息
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,7 +228,7 @@ pub(crate) fn import_markdown(
     };
     let file = p.into_path().map_err(|e| e.to_string())?;
     let root = workspace_root(&state)?;
-    let content = fs::read_to_string(&file).map_err(|e| format!("读取文件失败: {e}"))?;
+    let content = read_import_text(&file)?;
     let parsed = markdown::parse(&content)?;
     if parsed.apis.is_empty() {
         return Err("文档中没有解析到接口".into());

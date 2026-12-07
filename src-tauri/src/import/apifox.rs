@@ -14,8 +14,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 解析 Apifox 项目文件：apiCollection + webSocketCollection 全部导入
+/// Apifox 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_apifox_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_apifox_file_inner(root, file), "Apifox")
+}
+
+fn import_apifox_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let json: Value =
         serde_json::from_str(&content).map_err(|e| format!("解析 JSON 失败: {e}"))?;
     if json.get("apiCollection").is_none() && json.get("webSocketCollection").is_none() {
@@ -306,8 +311,13 @@ fn apifox_body(body: Option<&Value>) -> BodyData {
 }
 
 /// 解析 Apipost 项目文件：apis 平铺数组按 parent_id 组织成树
+/// Apipost 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_apipost_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_apipost_file_inner(root, file), "Apipost")
+}
+
+fn import_apipost_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let json: Value =
         serde_json::from_str(&content).map_err(|e| format!("解析 JSON 失败: {e}"))?;
     let apis = json.get("apis").and_then(|v| v.as_array()).cloned();

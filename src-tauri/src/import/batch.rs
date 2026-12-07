@@ -107,7 +107,7 @@ fn resp_item(status: i64, name: &str, body: &str) -> ResponseItem {
 // ---------- apiDog ----------
 
 fn import_apidog_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 apiDog 文件失败: {e}"))?;
     let pm = v.get("projectMeta").cloned().unwrap_or(Value::Null);
     let name = str_field(&pm, "name");
@@ -283,7 +283,7 @@ fn apidog_api_to_api(dir: &Path, a: &Value,
 // ---------- Bruno ----------
 
 fn import_bruno_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 Bruno 文件失败: {e}"))?;
     let info = v.get("info").cloned().unwrap_or(Value::Null);
     let name = str_field(&info, "name");
@@ -464,7 +464,7 @@ fn bruno_req_to_api(dir: &Path, r: &Value, vars: &HashMap<String, String>,
 // ---------- Apizza ----------
 
 fn import_apizza_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 Apizza 文件失败: {e}"))?;
     let name = str_field(&v, "projectName");
     let folder = unique_path(root, &if name.is_empty() { "Apizza 导入".to_string() } else { name.clone() }, "");
@@ -729,7 +729,7 @@ fn nei_item_to_value(items: &Value, datatypes: &HashMap<i64, &Value>, depth: usi
 }
 
 fn import_nei_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 NEI 文件失败: {e}"))?;
     let name = str_field(&v, "name");
     let folder = unique_path(root, &if name.is_empty() { "NEI 导入".to_string() } else { name.clone() }, "");
@@ -964,7 +964,7 @@ fn nei_api_to_api(dir: &Path, it: &Value, datatypes: &HashMap<i64, &Value>,
 // ---------- DOClever ----------
 
 fn import_doclever_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 DOClever 文件失败: {e}"))?;
     let arr = v.as_array().ok_or("DOClever 文件应为数组".to_string())?;
     let folder = unique_path(root, "DOClever 导入", "");
@@ -1110,7 +1110,7 @@ fn doclever_api_to_api(dir: &Path, a: &Value,
 // ---------- IO-Docs ----------
 
 fn import_io_docs_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 IO-Docs 文件失败: {e}"))?;
     let name = str_field(&v, "name");
     let folder = unique_path(root, &if name.is_empty() { "IO-Docs 导入".to_string() } else { name.clone() }, "");
@@ -1233,7 +1233,7 @@ fn io_docs_api_to_api(dir: &Path, a: &Value,
 // ---------- EasyDoc ----------
 
 fn import_easydoc_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 EasyDoc 文件失败: {e}"))?;
     let data = v.get("data").cloned().unwrap_or(Value::Null);
     let name = str_field(&data, "name");
@@ -1399,7 +1399,7 @@ fn easydoc_api_to_api(dir: &Path, a: &Value,
 // ---------- DocWay ----------
 
 fn import_docway_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 DocWay 文件失败: {e}"))?;
     let name = str_field(&v, "name");
     let folder = unique_path(root, &if name.is_empty() { "DocWay 导入".to_string() } else { name.clone() }, "");
@@ -1537,7 +1537,7 @@ fn docway_api_to_api(dir: &Path, a: &Value,
 // ---------- Hoppscotch ----------
 
 fn import_hoppscotch_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 Hoppscotch 文件失败: {e}"))?;
     let name = str_field(&v, "name");
     let folder = unique_path(root, &if name.is_empty() { "Hoppscotch 导入".to_string() } else { name.clone() }, "");
@@ -1683,7 +1683,7 @@ fn hoppscotch_req_to_api(dir: &Path, r: &Value,
 // ---------- MeterSphere ----------
 
 fn import_metersphere_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 MeterSphere 文件失败: {e}"))?;
     let name = str_field(&v, "projectName");
     let folder = unique_path(root, &if name.is_empty() { "MeterSphere 导入".to_string() } else { name.clone() }, "");
@@ -2124,7 +2124,7 @@ fn import_rap2_single(root: &Path, data: &Value) -> Result<OpenApiImportResult, 
 
 /// 自动识别：data.modules 存在 → 项目格式，否则单接口
 pub(crate) fn import_rap2_files(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(file).map_err(|e| e.to_string())?)
+    let v: Value = serde_json::from_str(&read_import_text(file)?)
         .map_err(|e| format!("解析 RAP2 文件失败: {e}"))?;
     let data = v.get("data").cloned().unwrap_or(v);
     if data.get("modules").and_then(|x| x.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
@@ -2136,7 +2136,26 @@ pub(crate) fn import_rap2_files(root: &Path, file: &Path) -> Result<OpenApiImpor
     }
 }
 
+/// 批量格式导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_extra_files(root: &Path, file: &Path, format: &str) -> Result<OpenApiImportResult, String> {
+    let label = match format {
+        "apidog" => "apiDog",
+        "bruno" => "Bruno",
+        "apizza" => "Apizza",
+        "nei" => "NEI",
+        "doclever" => "DOClever",
+        "io-docs" => "IO-Docs",
+        "easydoc" => "EasyDoc",
+        "docway" => "DocWay",
+        "hoppscotch" => "Hoppscotch",
+        "metersphere" => "MeterSphere",
+        "rap2" => "RAP2",
+        other => other,
+    };
+    finish_import(root, import_extra_files_inner(root, file, format), label)
+}
+
+fn import_extra_files_inner(root: &Path, file: &Path, format: &str) -> Result<OpenApiImportResult, String> {
     match format {
         "apidog" => import_apidog_files(root, file),
         "bruno" => import_bruno_files(root, file),
@@ -2153,16 +2172,25 @@ pub(crate) fn import_extra_files(root: &Path, file: &Path, format: &str) -> Resu
     }
 }
 
+/// apiDoc 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_apidoc_files(
     root: &Path,
     project_path: &Path,
     data_path: &Path,
 ) -> Result<OpenApiImportResult, String> {
+    finish_import(root, import_apidoc_files_inner(root, project_path, data_path), "apiDoc")
+}
+
+fn import_apidoc_files_inner(
+    root: &Path,
+    project_path: &Path,
+    data_path: &Path,
+) -> Result<OpenApiImportResult, String> {
     let proj: Value =
-        serde_json::from_str(&fs::read_to_string(project_path).map_err(|e| e.to_string())?)
+        serde_json::from_str(&read_import_text(project_path)?)
             .map_err(|e| format!("解析 api_project.json 失败: {e}"))?;
     let data: Value =
-        serde_json::from_str(&fs::read_to_string(data_path).map_err(|e| e.to_string())?)
+        serde_json::from_str(&read_import_text(data_path)?)
             .map_err(|e| format!("解析 api_data.json 失败: {e}"))?;
     let name = proj
         .get("name")

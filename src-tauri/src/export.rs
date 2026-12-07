@@ -425,7 +425,7 @@ pub(crate) fn export_selection(
             fs::write(&data_path, data_json).map_err(|e| format!("写入失败: {e}"))?;
             Ok(Some(path.to_string_lossy().to_string()))
         }
-        "apidog" | "bruno" | "apizza" | "nei" | "doclever" | "io-docs" | "easydoc" | "docway" | "hoppscotch" | "metersphere" | "rap2-project" | "rap2-single" => {
+        "apidog" | "bruno" | "apizza" | "nei" | "doclever" | "io-docs" | "easydoc" | "docway" | "hoppscotch" | "metersphere" | "rap2-project" => {
             let (content, fname, ext) = export_extra(&apis, &format)?;
             let title = match format.as_str() {
                 "apidog" => "导出 apiDog",
@@ -437,8 +437,8 @@ pub(crate) fn export_selection(
                 "easydoc" => "导出 EasyDoc",
                 "docway" => "导出 DocWay",
                 "hoppscotch" => "导出 Hoppscotch",
-                "rap2-project" => "导出 RAP2 项目",
-                _ => "导出 RAP2 单接口",
+                "metersphere" => "导出 MeterSphere",
+                _ => "导出 RAP2 项目",
             };
             let picked = app
                 .dialog()

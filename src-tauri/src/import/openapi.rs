@@ -19,7 +19,7 @@ pub(crate) fn import_openapi_file(root: &Path, file: &Path) -> Result<OpenApiImp
     let mut stats = ImportStats::default();
     let mut failed = 0usize;
     let mut duplicated = 0usize;
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    let content = read_import_text(file)?;
     let is_yaml = matches!(
         file.extension().and_then(|e| e.to_str()),
         Some("yml") | Some("yaml")
@@ -94,29 +94,34 @@ pub(crate) fn import_openapi_file(root: &Path, file: &Path) -> Result<OpenApiImp
     let obj_names = &obj_result.name_by_schema;
 
     let mut count = 0usize;
-    let mut tag_dirs: std::collections::HashMap<String, PathBuf> = std::collections::HashMap::new();
+    let mut tag_dirs: HashMap<String, PathBuf> = HashMap::new();
     if let Some(paths) = json.get("paths").and_then(|v| v.as_object()) {
         let mut entries: Vec<(&String, &Value)> = paths.iter().collect();
         entries.sort_by(|a, b| a.0.cmp(b.0));
         for (path_str, path_item) in entries {
+            // path item 自身可能是 $ref
+            let path_item = resolve_ref(path_item, defs);
             let shared_params = path_item
                 .get("parameters")
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();
-            for method in ["get", "post", "put", "delete", "patch", "options", "head"] {
+            // 服务地址优先级：operation.servers > path item servers > 文档级 servers / host+basePath
+            let item_base = servers_url(path_item).unwrap_or_else(|| base_url.clone());
+            for method in ["get", "post", "put", "delete", "patch", "options", "head", "trace"] {
                 let Some(op) = path_item.get(method) else {
                     continue;
                 };
                 if !op.is_object() {
                     continue;
                 }
+                let op_base = servers_url(op).unwrap_or_else(|| item_base.clone());
                 let api = match openapi_op_to_api(
                     method,
                     path_str,
                     op,
                     &shared_params,
-                    &base_url,
+                    &op_base,
                     &defs,
                     obj_names,
                 ) {
@@ -126,7 +131,7 @@ pub(crate) fn import_openapi_file(root: &Path, file: &Path) -> Result<OpenApiImp
                         continue;
                     }
                 };
-                // 按第一个 tag 分组，无 tag 的放在顶层
+                // 按第一个 tag 分组（tag 含「/」时按多级分组建目录），无 tag 的放在顶层
                 let tag = op
                     .get("tags")
                     .and_then(|v| v.as_array())
@@ -135,43 +140,11 @@ pub(crate) fn import_openapi_file(root: &Path, file: &Path) -> Result<OpenApiImp
                     .unwrap_or("")
                     .trim()
                     .to_string();
-                let target = if tag.is_empty() {
-                    folder.clone()
-                } else {
-                    let dir = tag_dirs.entry(tag.clone()).or_insert_with(|| {
-                        let base = sanitize_filename(&tag);
-                        let base = if base.is_empty() { "未分组".to_string() } else { base };
-                        let d = unique_path(&folder, &base, "");
-                        let _ = fs::create_dir_all(&d);
-                        let _ = write_pretty(
-                            &d.join(INFO_FILE),
-                            &InfoJson {
-                                name: Some(tag.clone()),
-                                description: String::new(),
-                                base_url: None,
-                                mock_port: None,
-                                collapsed: None,
-                                deprecated: None,
-                                selected_api: None,
-                                dirs: vec![],
-                                apis: vec![],
-                                favorites: vec![],
-                            },
-                        );
-                        // 追加到父分组 __info.json 的 dirs（导入顺序即显示顺序）
-                        let dname = d
-                            .file_name()
-                            .map(|s| s.to_string_lossy().to_string())
-                            .unwrap_or_default();
-                        crate::info_append_child(&folder, &dname, true);
-                        d
-                    });
-                    dir.clone()
-                };
-                let file_base =
-                    sanitize_filename(&format!("{} {}", method.to_uppercase(), path_str));
+                let target = tag_target_dir(&folder, &tag, &mut tag_dirs);
+                let file_base = sanitize_filename(&api.name);
                 let file_base = if file_base.is_empty() {
-                    "未命名接口".to_string()
+                    let b = sanitize_filename(&format!("{} {}", method.to_uppercase(), path_str));
+                    if b.is_empty() { "未命名接口".to_string() } else { b }
                 } else {
                     file_base
                 };
@@ -222,6 +195,95 @@ pub(crate) fn import_openapi_file(root: &Path, file: &Path) -> Result<OpenApiImp
     })
 }
 
+/// 按 tag 取接口目标目录：tag 以「/」分隔多级分组（导出时多级分组写成 "a/b"），
+/// 每段单独 sanitize 后逐级建目录；段名以「（已废弃）」结尾时去掉标注并把分组标记为废弃
+fn tag_target_dir(folder: &Path, tag: &str, tag_dirs: &mut HashMap<String, PathBuf>) -> PathBuf {
+    let segs: Vec<&str> = tag.split('/').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+    let mut parent = folder.to_path_buf();
+    for i in 0..segs.len() {
+        let key = segs[..=i].join("/");
+        if let Some(d) = tag_dirs.get(&key) {
+            parent = d.clone();
+            continue;
+        }
+        let raw = segs[i];
+        let (display, deprecated) = match raw.strip_suffix("（已废弃）") {
+            Some(n) if !n.trim().is_empty() => (n.trim().to_string(), true),
+            _ => (raw.to_string(), false),
+        };
+        let base = sanitize_filename(&display);
+        let base = if base.is_empty() { "未分组".to_string() } else { base };
+        let d = unique_path(&parent, &base, "");
+        let _ = fs::create_dir_all(&d);
+        let _ = write_pretty(
+            &d.join(INFO_FILE),
+            &InfoJson {
+                name: Some(display),
+                description: String::new(),
+                base_url: None,
+                mock_port: None,
+                collapsed: None,
+                deprecated: if deprecated { Some(true) } else { None },
+                selected_api: None,
+                dirs: vec![],
+                apis: vec![],
+                favorites: vec![],
+            },
+        );
+        // 追加到父分组 __info.json 的 dirs（导入顺序即显示顺序）
+        let dname = d
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        crate::info_append_child(&parent, &dname, true);
+        tag_dirs.insert(key, d.clone());
+        parent = d;
+    }
+    parent
+}
+
+/// 对象（operation / path item）上的 servers[0].url（去掉结尾 /）
+fn servers_url(v: &Value) -> Option<String> {
+    v.pointer("/servers/0/url")
+        .and_then(|u| u.as_str())
+        .map(|u| u.trim().trim_end_matches('/').to_string())
+        .filter(|u| !u.is_empty())
+}
+
+/// 解析任意 $ref（#/components/parameters/x、#/components/requestBodies/x、#/definitions/x …），
+/// 支持 JSON Pointer 转义（~1 → /，~0 → ~）；最多跟随 8 层链式引用，解析失败时原样返回
+fn resolve_ref<'a>(v: &'a Value, root: &'a Value) -> &'a Value {
+    let mut cur = v;
+    for _ in 0..8 {
+        let Some(r) = cur.get("$ref").and_then(|x| x.as_str()) else {
+            return cur;
+        };
+        let Some(ptr) = r.strip_prefix('#') else {
+            return cur; // 外部文件引用不支持
+        };
+        let mut node = root;
+        let mut ok = true;
+        for seg in ptr.trim_start_matches('/').split('/') {
+            if seg.is_empty() {
+                continue;
+            }
+            let seg = seg.replace("~1", "/").replace("~0", "~");
+            match node.get(seg.as_str()) {
+                Some(n) => node = n,
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            return cur;
+        }
+        cur = node;
+    }
+    cur
+}
+
 /// 拼接 OpenAPI 基础地址：OAS3 取 servers[0].url，Swagger 2.0 取 schemes + host + basePath
 fn openapi_base_url(json: &Value) -> String {
     if let Some(url) = json.pointer("/servers/0/url").and_then(|v| v.as_str()) {
@@ -260,11 +322,25 @@ fn openapi_op_to_api(
     let mut params = Vec::new();
     let mut body = BodyData::default();
 
-    // 合并 path item 级与 operation 级参数
-    let mut op_params: Vec<Value> = shared_params.to_vec();
-    if let Some(arr) = op.get("parameters").and_then(|v| v.as_array()) {
-        op_params.extend(arr.iter().cloned());
+    // 合并 path item 级与 operation 级参数（$ref 形式的参数先解析；同 in+name 时 operation 级覆盖）
+    let mut op_params: Vec<Value> = Vec::new();
+    let all_params = shared_params
+        .iter()
+        .chain(op.get("parameters").and_then(|v| v.as_array()).into_iter().flatten());
+    for p in all_params {
+        let p = resolve_ref(p, defs).clone();
+        let loc = p.get("in").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let name = p.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if let Some(i) = op_params.iter().position(|x| {
+            x.get("in").and_then(|v| v.as_str()) == Some(loc.as_str())
+                && x.get("name").and_then(|v| v.as_str()) == Some(name.as_str())
+        }) {
+            op_params[i] = p;
+        } else {
+            op_params.push(p);
+        }
     }
+    let mut swagger_form: Vec<KeyValue> = Vec::new();
     for p in &op_params {
         let loc = p.get("in").and_then(|v| v.as_str()).unwrap_or("");
         let key = p
@@ -282,41 +358,34 @@ fn openapi_op_to_api(
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
+        let kv = KeyValue {
+            key,
+            value,
+            enabled: true,
+            is_file: false,
+            description: desc,
+        };
         match loc {
-            "header" => headers.push(KeyValue {
-                key,
-                value,
-                enabled: true,
-                is_file: false,
-                description: desc,
-            }),
-            "query" => query.push(KeyValue {
-                key,
-                value,
-                enabled: true,
-                is_file: false,
-                description: desc,
-            }),
-            "path" => params.push(KeyValue {
-                key,
-                value,
-                enabled: true,
-                is_file: false,
-                description: desc,
-            }),
+            "header" => headers.push(kv),
+            "query" => query.push(kv),
+            "path" => params.push(kv),
+            // Swagger 2.0 表单参数（type: file 为文件字段）
+            "formData" => {
+                let is_file = p.get("type").and_then(|v| v.as_str()) == Some("file");
+                swagger_form.push(KeyValue { is_file, ..kv });
+            }
             _ => {}
         }
     }
 
-    // OpenAPI 3.0 请求体：requestBody.content[application/json].schema
+    // OpenAPI 3.0 请求体（requestBody 可为 $ref）：按 content 类型选择 JSON / 表单 / 原始文本
     if let Some(rb) = op.get("requestBody") {
-        if let Some(schema) = rb.pointer("/content/application~1json/schema") {
-            let sample = schema_sample(schema, defs, 0);
-            body.mode = "json".into();
-            body.raw = serde_json::to_string_pretty(&sample).unwrap_or_else(|_| "{}".into());
+        let rb = resolve_ref(rb, defs);
+        if let Some(content) = rb.get("content").and_then(|v| v.as_object()) {
+            body = openapi_content_body(content, defs);
         }
     }
-    // Swagger 2.0 请求体：in: body 参数
+    // Swagger 2.0 请求体：in: body 参数 / in: formData 参数
     for p in &op_params {
         if p.get("in").and_then(|v| v.as_str()) == Some("body") {
             if let Some(schema) = p.get("schema") {
@@ -326,24 +395,29 @@ fn openapi_op_to_api(
             }
         }
     }
+    if !swagger_form.is_empty() && body.mode != "json" {
+        body.mode = "form".into();
+        body.form = swagger_form;
+    }
 
+    // 名称优先取 summary（导出时接口名写入 summary），没有时回退「方法 路径」；description 保持原样
     let summary = op.get("summary").and_then(|v| v.as_str()).unwrap_or("").trim();
     let description = op
         .get("description")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .trim();
-    let desc = match (summary.is_empty(), description.is_empty()) {
-        (false, false) => format!("{summary}\n{description}"),
-        (true, false) => description.to_string(),
-        (false, true) => summary.to_string(),
-        (true, true) => String::new(),
+    let name = if summary.is_empty() {
+        format!("{} {}", method.to_uppercase(), path)
+    } else {
+        summary.to_string()
     };
+    let desc = description.to_string();
 
     // 请求体引用文档对象（$ref）时写入「文档」页签的 Body 对象绑定：
     // source=body 且 key 为空，接口文档按该对象展开请求体字段，同时对象管理可统计接口引用数
     let mut doc_params: Vec<DocParam> = Vec::new();
-    if let Some(schema_name) = body_schema_ref_name(op, &op_params) {
+    if let Some(schema_name) = body_schema_ref_name(op, &op_params, defs) {
         if let Some(obj_name) = obj_names.get(&schema_name) {
             doc_params.push(DocParam {
                 source: "body".into(),
@@ -363,7 +437,7 @@ fn openapi_op_to_api(
         net: None,
         mq: None,
         uuid: uuid::Uuid::new_v4().to_string(),
-        name: format!("{} {}", method.to_uppercase(), path),
+        name,
         method: method.to_uppercase(),
         path: path.to_string(),
         url: format!("{}{}", base_url.trim_end_matches('/'), path),
@@ -382,10 +456,167 @@ fn openapi_op_to_api(
     })
 }
 
+/// content 类型去掉参数（;charset=…）并小写
+fn media_base(m: &str) -> String {
+    m.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
+}
+
+fn is_json_media(m: &str) -> bool {
+    let b = media_base(m);
+    b == "application/json" || b.ends_with("+json") || b == "text/json"
+}
+
+fn is_form_media(m: &str) -> bool {
+    let b = media_base(m);
+    b == "application/x-www-form-urlencoded" || b == "multipart/form-data"
+}
+
+/// 在 content 中按条件选第一个 media type
+fn pick_media<'a>(
+    content: &'a serde_json::Map<String, Value>,
+    pred: impl Fn(&str) -> bool,
+) -> Option<(&'a String, &'a Value)> {
+    content.iter().find(|(k, _)| pred(k))
+}
+
+/// media 对象的示例：example 优先，其次 examples 第一项的 value
+fn media_example(media: &Value, defs: &Value) -> Option<Value> {
+    if let Some(v) = media.get("example") {
+        return Some(v.clone());
+    }
+    let ex = media.get("examples")?;
+    let first = match ex {
+        Value::Object(m) => m.values().next()?,
+        Value::Array(a) => a.first()?,
+        _ => return None,
+    };
+    let first = resolve_ref(first, defs);
+    Some(first.get("value").cloned().unwrap_or_else(|| first.clone()))
+}
+
+/// 示例值 → 原始文本（字符串原样，其它 JSON 序列化）
+fn example_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => serde_json::to_string_pretty(other).unwrap_or_default(),
+    }
+}
+
+/// OpenAPI 3 requestBody.content → BodyData：
+/// - JSON 类（application/json、带 charset、*+json）：example / examples 优先，没有时按 schema 生成示例
+/// - 表单（x-www-form-urlencoded / multipart/form-data）：schema.properties（或示例对象的键）→ form 字段，
+///   format: binary / base64 视为文件字段
+/// - 其它（text/plain、application/xml、*/* …）：xml 用 xml 模式；示例为对象 / 数组时按 JSON，否则原始文本
+fn openapi_content_body(content: &serde_json::Map<String, Value>, defs: &Value) -> BodyData {
+    let mut body = BodyData::default();
+    if let Some((_, media)) = pick_media(content, is_json_media) {
+        let value = media_example(media, defs)
+            .or_else(|| media.get("schema").map(|s| schema_sample(s, defs, 0)));
+        if let Some(v) = value {
+            body.mode = "json".into();
+            body.raw = match &v {
+                // 示例本身是 JSON 文本时原样保留
+                Value::String(s) if serde_json::from_str::<Value>(s).is_ok() => s.clone(),
+                other => serde_json::to_string_pretty(other).unwrap_or_else(|_| "{}".into()),
+            };
+        }
+        return body;
+    }
+    if let Some((_, media)) = pick_media(content, is_form_media) {
+        let mut form = Vec::new();
+        let example = media_example(media, defs);
+        if let Some(schema) = media.get("schema") {
+            let schema = resolve_ref(schema, defs);
+            if let Some(props) = schema.get("properties").and_then(|v| v.as_object()) {
+                for (k, prop) in props {
+                    let prop = resolve_ref(prop, defs);
+                    let is_file = matches!(
+                        prop.get("format").and_then(|v| v.as_str()),
+                        Some("binary") | Some("base64")
+                    );
+                    let value = example
+                        .as_ref()
+                        .and_then(|e| e.get(k))
+                        .map(scalar_to_string)
+                        .unwrap_or_else(|| {
+                            if is_file {
+                                String::new()
+                            } else {
+                                scalar_to_string(&schema_sample(prop, defs, 1))
+                            }
+                        });
+                    form.push(KeyValue {
+                        key: k.clone(),
+                        value,
+                        enabled: true,
+                        is_file,
+                        description: prop
+                            .get("description")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                    });
+                }
+            }
+        }
+        if form.is_empty() {
+            if let Some(Value::Object(m)) = &example {
+                for (k, v) in m {
+                    form.push(KeyValue {
+                        key: k.clone(),
+                        value: scalar_to_string(v),
+                        enabled: true,
+                        is_file: false,
+                        description: String::new(),
+                    });
+                }
+            }
+        }
+        body.mode = "form".into();
+        body.form = form;
+        return body;
+    }
+    if let Some((mt, media)) = content.iter().next() {
+        let base = media_base(mt);
+        let value = media_example(media, defs)
+            .or_else(|| media.get("schema").map(|s| schema_sample(s, defs, 0)));
+        if base.contains("xml") {
+            body.mode = "xml".into();
+            body.raw = value
+                .as_ref()
+                .and_then(|v| v.as_str().map(|s| s.to_string()))
+                .unwrap_or_default();
+        } else {
+            match value {
+                Some(v @ (Value::Object(_) | Value::Array(_))) => {
+                    body.mode = "json".into();
+                    body.raw = serde_json::to_string_pretty(&v).unwrap_or_default();
+                }
+                Some(v) => {
+                    body.mode = "raw".into();
+                    body.raw = example_text(&v);
+                }
+                None => {
+                    body.mode = "raw".into();
+                }
+            }
+        }
+    }
+    body
+}
+
 /// 请求体引用的文档级 schema 名：
 /// OAS3 取 requestBody.content[application/json].schema.$ref，Swagger 2.0 取 in=body 参数的 schema.$ref
-fn body_schema_ref_name(op: &Value, op_params: &[Value]) -> Option<String> {
-    if let Some(schema) = op.pointer("/requestBody/content/application~1json/schema") {
+fn body_schema_ref_name(op: &Value, op_params: &[Value], defs: &Value) -> Option<String> {
+    let schema = op
+        .get("requestBody")
+        .map(|rb| resolve_ref(rb, defs))
+        .and_then(|rb| rb.get("content"))
+        .and_then(|c| c.as_object())
+        .and_then(|c| pick_media(c, |m| is_json_media(m)))
+        .and_then(|(_, media)| media.get("schema"));
+    if let Some(schema) = schema {
         if let Some(name) = schema.get("$ref").and_then(|v| v.as_str()).and_then(ref_schema_name) {
             return Some(name);
         }
@@ -439,17 +670,7 @@ fn scalar_to_string(v: &Value) -> String {
 
 /// 解析 $ref（#/components/schemas/xxx 或 #/definitions/xxx），解析失败时原样返回
 fn resolve_schema_ref<'a>(schema: &'a Value, defs: &'a Value) -> &'a Value {
-    let Some(r) = schema.get("$ref").and_then(|v| v.as_str()) else {
-        return schema;
-    };
-    let mut cur = defs;
-    for seg in r.trim_start_matches("#/").split('/') {
-        cur = match cur.get(seg) {
-            Some(v) => v,
-            None => return schema,
-        };
-    }
-    cur
+    resolve_ref(schema, defs)
 }
 
 /// 根据 JSON Schema 生成示例值（支持 $ref / enum / 嵌套对象 / 数组，最多递归 3 层防循环引用）

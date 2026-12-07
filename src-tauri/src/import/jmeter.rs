@@ -13,8 +13,13 @@ use std::fs;
 #[allow(unused_imports)]
 use std::path::{Path, PathBuf};
 
+/// JMeter 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_jmeter_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_jmeter_file_inner(root, file), "JMeter")
+}
+
+fn import_jmeter_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     // JMX 中 URL 参数常带未转义 &，解析前清洗
     let content = sanitize_jmx_entities(&content);
     let doc = roxmltree::Document::parse(&content).map_err(|e| format!("解析 JMX 失败: {e}"))?;
@@ -76,17 +81,8 @@ pub(crate) fn import_jmeter_file(root: &Path, file: &Path) -> Result<OpenApiImpo
     )?;
     let mut count = 0usize;
     let mut stats = ImportStats::default();
-    // 递归处理所有 hashTree（TestPlan 级 sampler 罕见；ThreadGroup 为分组）
-    let mut pending_headers: Vec<KeyValue> = Vec::new();
-    let mut pending_group: Option<String> = None;
-    count += jmeter_walk_hash_tree(
-        &root_el,
-        &folder,
-        &vars,
-        &mut pending_headers,
-        &mut pending_group,
-        &mut stats,
-    )?;
+    // 递归处理所有 hashTree（TestPlan 级 sampler 罕见；ThreadGroup 为分组），请求头按 JMeter 作用域继承
+    count += jmeter_walk_hash_tree(&root_el, &folder, &vars, &[], &mut stats)?;
     Ok(OpenApiImportResult {
         folder: folder.to_string_lossy().to_string(),
         count,
@@ -125,95 +121,126 @@ fn sanitize_jmx_entities(s: &str) -> String {
     out
 }
 
-/// 递归遍历元素树：HeaderManager 更新作用域 headers，HTTPSamplerProxy 写接口，ThreadGroup 建分组，hashTree 递归
+/// 读取 HeaderManager 的请求头
+fn jmeter_header_manager(el: roxmltree::Node) -> Vec<KeyValue> {
+    let mut hs: Vec<KeyValue> = Vec::new();
+    if el.attribute("enabled") == Some("false") {
+        return hs;
+    }
+    for h in el
+        .descendants()
+        .filter(|n| n.is_element() && n.attribute("elementType") == Some("Header"))
+    {
+        let key = jmeter_child_string(h, "Header.name");
+        let value = jmeter_child_string(h, "Header.value");
+        if !key.is_empty() {
+            hs.push(KeyValue {
+                key,
+                value,
+                enabled: true,
+                is_file: false,
+                description: String::new(),
+            });
+        }
+    }
+    hs
+}
+
+/// 合并请求头：内层（更靠近 sampler）的同名头覆盖外层
+fn merge_headers(outer: &[KeyValue], inner: &[KeyValue]) -> Vec<KeyValue> {
+    let mut out: Vec<KeyValue> = outer.to_vec();
+    for h in inner {
+        match out.iter_mut().find(|x| x.key.eq_ignore_ascii_case(&h.key)) {
+            Some(x) => *x = h.clone(),
+            None => out.push(h.clone()),
+        }
+    }
+    out
+}
+
+/// tree 的直接子元素中 HeaderManager 的请求头（作用于该层及其下所有 sampler）
+fn jmeter_scope_headers(tree: roxmltree::Node, inherited: &[KeyValue]) -> Vec<KeyValue> {
+    let mut scope = inherited.to_vec();
+    for c in tree.children().filter(|n| n.is_element() && n.tag_name().name() == "HeaderManager") {
+        scope = merge_headers(&scope, &jmeter_header_manager(c));
+    }
+    scope
+}
+
+/// 递归遍历 hashTree，按 JMeter 作用域规则处理请求头：
+/// JMX 中每个元素后紧跟一个 hashTree 存放它的子元素；HeaderManager 作用于同一 hashTree 内（同级）
+/// 的 sampler 及其子级，sampler 自己 hashTree 里的 HeaderManager 只作用于该 sampler。
+/// ThreadGroup 建分组目录。
 fn jmeter_walk_hash_tree(
-    el: &roxmltree::Node,
+    tree: &roxmltree::Node,
     dir: &Path,
     vars: &HashMap<String, String>,
-    pending_headers: &mut Vec<KeyValue>,
-    pending_group: &mut Option<String>,
-
-    stats: &mut ImportStats) -> Result<usize, String> {
+    inherited: &[KeyValue],
+    stats: &mut ImportStats,
+) -> Result<usize, String> {
+    let scope = jmeter_scope_headers(*tree, inherited);
+    let kids: Vec<roxmltree::Node> = tree.children().filter(|n| n.is_element()).collect();
     let mut count = 0usize;
-    for child in el.children().filter(|n| n.is_element()) {
-        match child.tag_name().name() {
-            "HeaderManager" => {
-                let mut hs: Vec<KeyValue> = Vec::new();
-                for h in child
-                    .descendants()
-                    .filter(|n| n.is_element() && n.attribute("elementType") == Some("Header"))
-                {
-                    let key = jmeter_child_string(h, "Header.name");
-                    let value = jmeter_child_string(h, "Header.value");
-                    if !key.is_empty() {
-                        hs.push(KeyValue {
-                            key,
-                            value,
-                            enabled: true,
-                            is_file: false,
-                            description: String::new(),
-                        });
-                    }
-                }
-                if !hs.is_empty() {
-                    *pending_headers = hs;
-                }
-            }
-            "ThreadGroup" => {
-                if let Some(n) = child.attribute("testname") {
-                    *pending_group = Some(n.to_string());
-                }
-            }
+    let mut i = 0;
+    while i < kids.len() {
+        let child = kids[i];
+        let name = child.tag_name().name();
+        if name == "hashTree" {
+            // 没有前置元素的 hashTree（如 jmeterTestPlan 根下的 hashTree）
+            count += jmeter_walk_hash_tree(&child, dir, vars, &scope, stats)?;
+            i += 1;
+            continue;
+        }
+        let sub = kids
+            .get(i + 1)
+            .copied()
+            .filter(|n| n.tag_name().name() == "hashTree");
+        i += if sub.is_some() { 2 } else { 1 };
+        match name {
+            "HeaderManager" => {} // 已在 scope 中处理
             "HTTPSamplerProxy" => {
-                count += jmeter_sampler_to_api(child, dir, vars, pending_headers, stats)?;
+                let own = match sub {
+                    Some(t) => jmeter_scope_headers(t, &scope),
+                    None => scope.clone(),
+                };
+                count += jmeter_sampler_to_api(child, dir, vars, &own, stats)?;
             }
-            "hashTree" => {
-                if let Some(gname) = pending_group.take() {
-                    let sub_base = sanitize_filename(&gname);
-                    let sub_base = if sub_base.is_empty() {
-                        "线程组".to_string()
-                    } else {
-                        sub_base
-                    };
-                    let sub_dir = dir.join(&sub_base);
-                    if !sub_dir.is_dir() {
-                        fs::create_dir_all(&sub_dir).map_err(|e| format!("创建分组失败: {e}"))?;
-                        write_pretty(
-                            &sub_dir.join(INFO_FILE),
-                            &InfoJson {
-                                name: Some(gname),
-                                description: String::new(),
-                                base_url: None,
-                                mock_port: None,
-                                collapsed: None,
-                                deprecated: None,
-                                selected_api: None,
-                                dirs: vec![],
-                                apis: vec![],
-                                favorites: vec![],
-                            },
-                        )?;
-                    }
-                    count += jmeter_walk_hash_tree(
-                        &child,
-                        &sub_dir,
-                        vars,
-                        pending_headers,
-                        pending_group,
-                        stats,
-                    )?;
+            n if n.ends_with("ThreadGroup") => {
+                let Some(t) = sub else { continue };
+                let gname = child.attribute("testname").unwrap_or("").to_string();
+                let sub_base = sanitize_filename(&gname);
+                let sub_base = if sub_base.is_empty() {
+                    "线程组".to_string()
                 } else {
-                    count += jmeter_walk_hash_tree(
-                        &child,
-                        dir,
-                        vars,
-                        pending_headers,
-                        pending_group,
-                        stats,
+                    sub_base
+                };
+                let sub_dir = dir.join(&sub_base);
+                if !sub_dir.is_dir() {
+                    fs::create_dir_all(&sub_dir).map_err(|e| format!("创建分组失败: {e}"))?;
+                    write_pretty(
+                        &sub_dir.join(INFO_FILE),
+                        &InfoJson {
+                            name: Some(if gname.is_empty() { sub_base.clone() } else { gname }),
+                            description: String::new(),
+                            base_url: None,
+                            mock_port: None,
+                            collapsed: None,
+                            deprecated: None,
+                            selected_api: None,
+                            dirs: vec![],
+                            apis: vec![],
+                            favorites: vec![],
+                        },
                     )?;
                 }
+                count += jmeter_walk_hash_tree(&t, &sub_dir, vars, &scope, stats)?;
             }
-            _ => {}
+            _ => {
+                // TestPlan / 控制器等：子树沿用当前目录与作用域
+                if let Some(t) = sub {
+                    count += jmeter_walk_hash_tree(&t, dir, vars, &scope, stats)?;
+                }
+            }
         }
     }
     Ok(count)

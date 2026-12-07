@@ -14,8 +14,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 解析 YApi 导出文件：Swagger 结构走 openapi 导入；否则按原生树（name/children/api）导入
+/// YApi 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_yapi_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_yapi_file_inner(root, file), "YApi")
+}
+
+fn import_yapi_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let json: Value =
         serde_json::from_str(&content).map_err(|e| format!("解析 YApi 文件失败: {e}"))?;
     // Swagger / OpenAPI 结构：YApi 的 swagger 数据导出

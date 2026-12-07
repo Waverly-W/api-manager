@@ -13,8 +13,13 @@ use std::fs;
 #[allow(unused_imports)]
 use std::path::{Path, PathBuf};
 
+/// Eolink 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_eolink_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_eolink_file_inner(root, file), "Eolink")
+}
+
+fn import_eolink_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let json: Value =
         serde_json::from_str(&content).map_err(|e| format!("解析 Eolink 文件失败: {e}"))?;
     let project = json.get("projectInfo").cloned().unwrap_or(Value::Null);

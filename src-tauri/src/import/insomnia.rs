@@ -14,8 +14,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn import_insomnia_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    let content = read_import_text(file)?;
     let doc: Value = serde_yaml::from_str(&content).map_err(|e| format!("解析 Insomnia 文件失败: {e}"))?;
+    // Insomnia v4 导出（_type: export + resources 扁平数组）→ 转成与 v5 相同的 children 树再导入
+    let doc = if doc.get("_type").and_then(|v| v.as_str()) == Some("export")
+        || doc.get("resources").map(|r| r.is_array()).unwrap_or(false)
+    {
+        insomnia_v4_to_tree(&doc)
+    } else {
+        doc
+    };
     let coll_name = doc
         .get("name")
         .and_then(|v| v.as_str())
@@ -59,7 +67,7 @@ pub(crate) fn import_insomnia_file(root: &Path, file: &Path) -> Result<OpenApiIm
             count += insomnia_node_to_apis(&folder, c, &coll_env, &mut stats)?;
         }
     }
-    Ok(OpenApiImportResult {
+    finish_import(root, Ok(OpenApiImportResult {
         folder: folder.to_string_lossy().to_string(),
         count,
         http: stats.http,
@@ -67,6 +75,100 @@ pub(crate) fn import_insomnia_file(root: &Path, file: &Path) -> Result<OpenApiIm
         graphql: stats.graphql,
         socketio: stats.socketio,
         ..Default::default()
+    }), "Insomnia")
+}
+
+/// Insomnia v4 导出格式 → v5 风格的树：
+/// resources 中 workspace 为集合，request_group 为分组，request 为接口，按 parentId 建树；
+/// 基础环境（parentId 为 workspace 的 environment）的 data 作为集合级 environment
+fn insomnia_v4_to_tree(doc: &Value) -> Value {
+    let resources: Vec<Value> = doc
+        .get("resources")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let typ = |r: &Value| r.get("_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let id_of = |r: &Value| r.get("_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let parent_of = |r: &Value| r.get("parentId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let workspace = resources.iter().find(|r| typ(r) == "workspace");
+    let ws_id = workspace.map(|w| id_of(w)).unwrap_or_default();
+    let name = workspace
+        .and_then(|w| w.get("name"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("Insomnia 导入")
+        .to_string();
+    // 环境：基础环境在前，子环境覆盖
+    let mut env = serde_json::Map::new();
+    let mut envs: Vec<&Value> = resources.iter().filter(|r| typ(r) == "environment").collect();
+    envs.sort_by_key(|e| if parent_of(e) == ws_id { 0 } else { 1 });
+    for e in envs {
+        if let Some(m) = e.get("data").and_then(|d| d.as_object()) {
+            for (k, v) in m {
+                env.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    let nodes: Vec<&Value> = resources
+        .iter()
+        .filter(|r| matches!(typ(r).as_str(), "request" | "request_group"))
+        .collect();
+    let group_ids: std::collections::HashSet<String> = nodes
+        .iter()
+        .filter(|r| typ(r) == "request_group")
+        .map(|r| id_of(r))
+        .collect();
+    fn build(
+        parent: Option<&str>,
+        nodes: &[&Value],
+        group_ids: &std::collections::HashSet<String>,
+        depth: usize,
+    ) -> Vec<Value> {
+        let mut kids: Vec<&Value> = nodes
+            .iter()
+            .copied()
+            .filter(|r| {
+                let p = r.get("parentId").and_then(|v| v.as_str()).unwrap_or("");
+                match parent {
+                    Some(pid) => p == pid,
+                    // 根：父节点不是任何 request_group（workspace 或缺失）
+                    None => !group_ids.contains(p),
+                }
+            })
+            .collect();
+        kids.sort_by(|a, b| {
+            let ka = a.get("metaSortKey").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let kb = b.get("metaSortKey").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            ka.partial_cmp(&kb).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        kids.into_iter()
+            .map(|r| {
+                let mut v = r.clone();
+                if r.get("_type").and_then(|t| t.as_str()) == Some("request_group") {
+                    let id = r.get("_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let children = if depth < 64 && !id.is_empty() {
+                        build(Some(id), nodes, group_ids, depth + 1)
+                    } else {
+                        vec![]
+                    };
+                    if let Some(o) = v.as_object_mut() {
+                        o.remove("url");
+                        o.remove("method");
+                        o.insert("children".into(), Value::Array(children));
+                    }
+                } else if let Some(o) = v.as_object_mut() {
+                    if o.get("method").and_then(|m| m.as_str()).unwrap_or("").is_empty() {
+                        o.insert("method".into(), Value::String("GET".into()));
+                    }
+                }
+                v
+            })
+            .collect()
+    }
+    let children = build(None, &nodes, &group_ids, 0);
+    serde_json::json!({
+        "name": name,
+        "children": children,
+        "environment": Value::Object(env),
     })
 }
 
@@ -164,7 +266,15 @@ fn insomnia_request_to_api(
     let replace_vars = |s: &str| -> String {
         let mut out = s.to_string();
         for (k, v) in &env_map {
-            out = out.replace(&format!("{{{{{k}}}}}"), v);
+            // {{k}} / {{ k }} / v4 的 {{ _.k }} / {{_.k}}
+            for pat in [
+                format!("{{{{{k}}}}}"),
+                format!("{{{{ {k} }}}}"),
+                format!("{{{{ _.{k} }}}}"),
+                format!("{{{{_.{k}}}}}"),
+            ] {
+                out = out.replace(&pat, v);
+            }
         }
         out
     };
@@ -187,7 +297,7 @@ fn insomnia_request_to_api(
             headers.push(KeyValue {
                 key,
                 value,
-                enabled: true,
+                enabled: !h.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false),
                 is_file: false,
                 description: desc,
             });
@@ -206,7 +316,7 @@ fn insomnia_request_to_api(
             query.push(KeyValue {
                 key,
                 value,
-                enabled: true,
+                enabled: !p.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false),
                 is_file: false,
                 description: desc,
             });
@@ -217,7 +327,30 @@ fn insomnia_request_to_api(
     if let Some(b) = node.get("body") {
         let mime = b.get("mimeType").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
         let text = b.get("text").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-        if mime.contains("json") && !text.is_empty() {
+        let form_params = b.get("params").and_then(|v| v.as_array());
+        if let (true, Some(ps)) = (mime.contains("form"), form_params) {
+            // v4 表单（multipart/form-data / x-www-form-urlencoded）：body.params 数组
+            for p in ps {
+                let key = p.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                if key.is_empty() {
+                    continue;
+                }
+                let is_file = p.get("type").and_then(|v| v.as_str()) == Some("file");
+                let value = if is_file {
+                    p.get("fileName").and_then(|v| v.as_str()).unwrap_or("").to_string()
+                } else {
+                    p.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string()
+                };
+                body.form.push(KeyValue {
+                    key,
+                    value,
+                    enabled: !p.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false),
+                    is_file,
+                    description: p.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                });
+            }
+            body.mode = "form".into();
+        } else if mime.contains("json") && !text.is_empty() {
             body.mode = "json".into();
             body.raw = text;
         } else if (mime.contains("form") || mime.contains("urlencoded")) && !text.is_empty() {

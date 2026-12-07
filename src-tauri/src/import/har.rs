@@ -14,8 +14,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 解析 HAR 文件：log.entries 逐条导入接口，按 host 分小组
+/// HAR 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_har_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_har_file_inner(root, file), "HAR")
+}
+
+fn import_har_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let json: Value =
         serde_json::from_str(&content).map_err(|e| format!("解析 HAR 失败: {e}"))?;
     let entries = json

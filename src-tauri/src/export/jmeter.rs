@@ -108,19 +108,22 @@ fn jmeter_sampler(api: &ApiFile) -> String {
         .iter()
         .filter(|h| h.enabled && !h.key.trim().is_empty())
         .collect();
+    // HeaderManager 放进该 sampler 自己的子 hashTree，只作用于本接口
+    // （与 sampler 同级会作用于整个线程组的所有 sampler）
+    let mut header_xml = String::new();
     if !enabled_headers.is_empty() {
-        out.push_str("        <HeaderManager guiclass=\"HeaderPanel\" testclass=\"HeaderManager\" testname=\"HTTP信息头管理器\" enabled=\"true\">\n");
-        out.push_str("          <collectionProp name=\"HeaderManager.headers\">\n");
+        header_xml.push_str("          <HeaderManager guiclass=\"HeaderPanel\" testclass=\"HeaderManager\" testname=\"HTTP信息头管理器\" enabled=\"true\">\n");
+        header_xml.push_str("            <collectionProp name=\"HeaderManager.headers\">\n");
         for h in &enabled_headers {
-            out.push_str(&format!(
-                "            <elementProp name=\"\" elementType=\"Header\">\n              <stringProp name=\"Header.name\">{}</stringProp>\n              <stringProp name=\"Header.value\">{}</stringProp>\n            </elementProp>\n",
+            header_xml.push_str(&format!(
+                "              <elementProp name=\"\" elementType=\"Header\">\n                <stringProp name=\"Header.name\">{}</stringProp>\n                <stringProp name=\"Header.value\">{}</stringProp>\n              </elementProp>\n",
                 xml_escape(&h.key),
                 xml_escape(&h.value)
             ));
         }
-        out.push_str("          </collectionProp>\n");
-        out.push_str("        </HeaderManager>\n");
-        out.push_str("        <hashTree/>\n");
+        header_xml.push_str("            </collectionProp>\n");
+        header_xml.push_str("          </HeaderManager>\n");
+        header_xml.push_str("          <hashTree/>\n");
     }
     let method = if api.method.is_empty() {
         "GET".to_string()
@@ -186,6 +189,10 @@ fn jmeter_sampler(api: &ApiFile) -> String {
         _ => String::new(),
     };
     out.push_str(&args_xml);
+    // 表单含文件字段时按 multipart/form-data 发送（与应用实际发送一致）
+    if api.body.mode == "form" && api.body.form.iter().any(|f| f.enabled && f.is_file && !f.key.trim().is_empty()) {
+        out.push_str("          <boolProp name=\"HTTPSampler.DO_MULTIPART_POST\">true</boolProp>\n");
+    }
     out.push_str(&format!(
         "          <stringProp name=\"HTTPSampler.domain\">{}</stringProp>\n",
         xml_escape(&domain)
@@ -203,7 +210,13 @@ fn jmeter_sampler(api: &ApiFile) -> String {
     out.push_str("          <boolProp name=\"HTTPSampler.follow_redirects\">true</boolProp>\n");
     out.push_str("          <boolProp name=\"HTTPSampler.use_keepalive\">true</boolProp>\n");
     out.push_str("        </HTTPSamplerProxy>\n");
-    out.push_str("        <hashTree/>\n");
+    if header_xml.is_empty() {
+        out.push_str("        <hashTree/>\n");
+    } else {
+        out.push_str("        <hashTree>\n");
+        out.push_str(&header_xml);
+        out.push_str("        </hashTree>\n");
+    }
     out
 }
 

@@ -14,8 +14,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 解析 RAML 1.0 文件（YAML）：title 作分组名，顶层路径 key 为资源，方法对象为接口
+/// RAML 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_raml_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_raml_file_inner(root, file), "RAML")
+}
+
+fn import_raml_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let json: Value =
         serde_yaml::from_str(&content).map_err(|e| format!("解析 RAML(YAML) 失败: {e}"))?;
     let title = json
@@ -258,8 +263,13 @@ fn raml_method_to_api(
 }
 
 /// 解析 WADL 文件（XML）：resources base 为基地址，递归 resource/method 导入接口
+/// WADL 导入入口：导入后做空结果检查（0 个接口时删除空分组并报错）
 pub(crate) fn import_wadl_file(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    finish_import(root, import_wadl_file_inner(root, file), "WADL")
+}
+
+fn import_wadl_file_inner(root: &Path, file: &Path) -> Result<OpenApiImportResult, String> {
+    let content = read_import_text(file)?;
     let doc = roxmltree::Document::parse(&content).map_err(|e| format!("解析 WADL(XML) 失败: {e}"))?;
     let root_el = doc.root_element();
     if !root_el.has_tag_name("application") {

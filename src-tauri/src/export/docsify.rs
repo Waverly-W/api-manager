@@ -44,10 +44,6 @@ pub fn markdown_single_file(title: &str, apis: &[(Vec<(String, bool)>, ApiFile)]
 /// 含 _sidebar.md、根 README.md（首页）与 index.html（开启 _sidebar 支持）
 pub fn docsify_files(apis: &[(Vec<(String, bool)>, ApiFile)]) -> Vec<(PathBuf, String)> {
     let mut files: Vec<(PathBuf, String)> = Vec::new();
-    let mut used: Vec<PathBuf> = Vec::new();
-
-    // 根 README.md 是 Docsify 首页，先占位避免顶层接口重名
-    used.push(PathBuf::from("README.md"));
 
     // 接口 .md 文件：<分组路径>/<接口名>.md（重名自动加序号）
     let mut tree: SideNode = SideNode {
@@ -55,6 +51,7 @@ pub fn docsify_files(apis: &[(Vec<(String, bool)>, ApiFile)]) -> Vec<(PathBuf, S
         display: String::new(),
         deprecated: false,
         apis: Vec::new(),
+        files: Vec::new(),
         children: BTreeMap::new(),
     };
     for (segs, api) in apis {
@@ -78,14 +75,19 @@ pub fn docsify_files(apis: &[(Vec<(String, bool)>, ApiFile)]) -> Vec<(PathBuf, S
                     display,
                     deprecated: dep_inherit,
                     apis: Vec::new(),
+                    files: Vec::new(),
                     children: BTreeMap::new(),
                 });
         }
         cur.apis.push(api);
     }
 
+    // 先统一分配接口文件名（重名加序号、避开各级 README.md），侧栏 / README 链接与写出的文件共用同一结果
+    let mut used: Vec<String> = Vec::new();
+    assign_files(&mut tree, PathBuf::new(), &mut used);
+
     // 递归写出接口/分组文件
-    write_side(&tree, PathBuf::new(), &mut files, &mut used);
+    write_side(&tree, PathBuf::new(), &mut files);
 
     // 导航列表（根级接口 + 全部分组层级）
     let nav = side_bullets(&tree, PathBuf::new(), 0);
@@ -139,7 +141,48 @@ struct SideNode<'a> {
     /// 分组自身或其祖先分组是否已废弃（接口继承此标注）
     deprecated: bool,
     apis: Vec<&'a ApiFile>,
+    /// 与 apis 一一对应的接口文件相对路径（assign_files 分配）
+    files: Vec<PathBuf>,
     children: BTreeMap<String, SideNode<'a>>,
+}
+
+/// 接口文件名（不含扩展名）：sanitize 后为空（空名、全是非法字符 / 点）时回退「未命名接口」
+fn api_base(api: &ApiFile) -> String {
+    let b = sanitize_filename(api.name.trim());
+    if b.is_empty() {
+        "未命名接口".to_string()
+    } else {
+        b
+    }
+}
+
+/// 递归分配接口文件路径：每个目录的 README.md（Docsify 首页 / 分组页）先占位，
+/// 重名加序号；比较忽略大小写（macOS / Windows 文件系统不区分大小写）
+fn assign_files(n: &mut SideNode, dir: PathBuf, used: &mut Vec<String>) {
+    let key = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
+    used.push(key(&dir.join("README.md")));
+    let mut out = Vec::new();
+    for api in &n.apis {
+        let base = api_base(api);
+        let mut rel = dir.join(format!("{base}.md"));
+        let mut i = 2;
+        while used.contains(&key(&rel)) {
+            rel = dir.join(format!("{base}({i}).md"));
+            i += 1;
+        }
+        used.push(key(&rel));
+        out.push(rel);
+    }
+    n.files = out;
+    for (_, c) in n.children.iter_mut() {
+        let sub = dir.join(&c.name);
+        assign_files(c, sub, used);
+    }
+}
+
+/// Markdown 链接地址转义：空格与括号会截断 Markdown 链接，按 URL 编码
+fn md_link(s: &str) -> String {
+    s.replace(' ', "%20").replace('(', "%28").replace(')', "%29")
 }
 
 /// 分组目录名：去掉全部空白字符（空格/制表/全角空格），其余非法字符替换为 _
@@ -160,57 +203,29 @@ fn root_link(dir: &Path) -> String {
     }
 }
 
-/// 递归生成分组 README.md 与接口 .md
-fn write_side(
-    n: &SideNode,
-    dir: PathBuf,
-    files: &mut Vec<(PathBuf, String)>,
-    used: &mut Vec<PathBuf>,
-) {
+/// 递归生成分组 README.md 与接口 .md（文件路径来自 assign_files）
+fn write_side(n: &SideNode, dir: PathBuf, files: &mut Vec<(PathBuf, String)>) {
     // 接口文件
-    for api in &n.apis {
-        let base = if api.name.trim().is_empty() {
-            "未命名接口".to_string()
-        } else {
-            sanitize_filename(api.name.trim())
-        };
-        let mut rel = dir.join(format!("{base}.md"));
-        let mut i = 2;
-        while used.contains(&rel) {
-            rel = dir.join(format!("{base}({i}).md"));
-            i += 1;
-        }
-        used.push(rel.clone());
-        files.push((rel, crate::markdown::render(api, &n.display, n.deprecated)));
+    for (api, rel) in n.apis.iter().zip(n.files.iter()) {
+        files.push((rel.clone(), crate::markdown::render(api, &n.display, n.deprecated)));
     }
     // 子分组
     for (_, c) in &n.children {
         let sub = dir.join(&c.name);
         // 分组 README.md：标题 + 子项链接（根目录绝对链接，避免 docsify 相对路径解析出错）
         let mut readme = format!("# {}\n\n", c.display);
-        for api in &c.apis {
-            let base = if api.name.trim().is_empty() {
-                "未命名接口".to_string()
-            } else {
-                sanitize_filename(api.name.trim())
-            };
-            readme.push_str(&format!(
-                "- [{}]({}/{}.md)\n",
-                api.name,
-                root_link(&sub),
-                base
-            ));
+        for (api, rel) in c.apis.iter().zip(c.files.iter()) {
+            readme.push_str(&format!("- [{}]({})\n", api.name, md_link(&root_link(rel))));
         }
         for (_, c2) in &c.children {
             readme.push_str(&format!(
-                "- [{}]({}/{}/)\n",
+                "- [{}]({}/)\n",
                 c2.display,
-                root_link(&sub),
-                c2.name
+                md_link(&root_link(&sub.join(&c2.name)))
             ));
         }
         files.push((sub.join("README.md"), readme));
-        write_side(c, sub, files, used);
+        write_side(c, sub, files);
     }
 }
 
@@ -219,18 +234,8 @@ fn side_bullets(n: &SideNode, dir: PathBuf, depth: usize) -> String {
     let mut out = String::new();
     let indent = "  ".repeat(depth);
     // 当前层级的接口（根级接口在此列出）
-    for api in &n.apis {
-        let base = if api.name.trim().is_empty() {
-            "未命名接口".to_string()
-        } else {
-            sanitize_filename(api.name.trim())
-        };
-        let rel = dir.join(format!("{base}.md"));
-        out.push_str(&format!(
-            "{indent}- [{}]({})\n",
-            api.name,
-            root_link(&rel)
-        ));
+    for (api, rel) in n.apis.iter().zip(n.files.iter()) {
+        out.push_str(&format!("{indent}- [{}]({})\n", api.name, md_link(&root_link(rel))));
     }
     // 子分组
     for (_, c) in &n.children {
@@ -238,7 +243,7 @@ fn side_bullets(n: &SideNode, dir: PathBuf, depth: usize) -> String {
         out.push_str(&format!(
             "{indent}- [{}]({}/)\n",
             c.display,
-            root_link(&sub)
+            md_link(&root_link(&sub))
         ));
         out.push_str(&side_bullets(c, sub, depth + 1));
     }

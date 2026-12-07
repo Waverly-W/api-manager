@@ -58,18 +58,31 @@ fn pnode_to_postman(n: &PNode) -> Value {
 }
 
 /// 单个接口 → Postman request item
+/// 未启用的 header / query / 表单字段输出为 "disabled": true（而不是丢弃），导入回来仍是未启用状态
 fn api_to_postman(api: &ApiFile) -> Value {
     let headers: Vec<Value> = api
         .headers
         .iter()
-        .filter(|h| h.enabled && !h.key.trim().is_empty())
-        .map(|h| json!({ "key": h.key, "value": h.value, "type": "text", "description": h.description }))
+        .filter(|h| !h.key.trim().is_empty())
+        .map(|h| {
+            let mut v = json!({ "key": h.key, "value": h.value, "type": "text", "description": h.description });
+            if !h.enabled {
+                v["disabled"] = Value::Bool(true);
+            }
+            v
+        })
         .collect();
     let query: Vec<Value> = api
         .query
         .iter()
-        .filter(|q| q.enabled && !q.key.trim().is_empty())
-        .map(|q| json!({ "key": q.key, "value": q.value, "description": q.description }))
+        .filter(|q| !q.key.trim().is_empty())
+        .map(|q| {
+            let mut v = json!({ "key": q.key, "value": q.value, "description": q.description });
+            if !q.enabled {
+                v["disabled"] = Value::Bool(true);
+            }
+            v
+        })
         .collect();
     let url_raw = if !api.url.trim().is_empty() {
         api.url.trim().to_string()
@@ -90,25 +103,55 @@ fn api_to_postman(api: &ApiFile) -> Value {
         "header": headers,
         "url": url,
     });
+    if api.protocol == "graphql" {
+        // GraphQL：body.raw 为 {"query": "...", "variables": {...}} → Postman graphql 模式
+        if let Ok(v) = serde_json::from_str::<Value>(&api.body.raw) {
+            if let Some(q) = v.get("query").and_then(|q| q.as_str()) {
+                let vars = match v.get("variables") {
+                    None | Some(Value::Null) => String::new(),
+                    Some(Value::String(s)) => s.clone(),
+                    Some(other) => serde_json::to_string_pretty(other).unwrap_or_default(),
+                };
+                request["body"] = json!({ "mode": "graphql", "graphql": { "query": q, "variables": vars } });
+                return json!({ "name": api.name, "request": request });
+            }
+        }
+    }
     match api.body.mode.as_str() {
-        "json" | "raw" => {
-            request["body"] = json!({ "mode": "raw", "raw": api.body.raw });
+        "json" | "raw" | "xml" => {
+            let lang = match api.body.mode.as_str() {
+                "json" => "json",
+                "xml" => "xml",
+                _ => "text",
+            };
+            request["body"] = json!({ "mode": "raw", "raw": api.body.raw, "options": { "raw": { "language": lang } } });
         }
         "form" => {
+            // 与实际发送一致：含文件字段 → formdata（multipart）；否则 urlencoded
+            let has_file = api.body.form.iter().any(|f| f.enabled && f.is_file && !f.key.trim().is_empty());
             let fields: Vec<Value> = api
                 .body
                 .form
                 .iter()
-                .filter(|f| f.enabled && !f.key.trim().is_empty())
+                .filter(|f| !f.key.trim().is_empty())
                 .map(|f| {
-                    if f.is_file {
-                        json!({ "key": f.key, "type": "file", "src": Value::Null })
+                    let mut v = if f.is_file && has_file {
+                        let src = if f.value.trim().is_empty() { Value::Null } else { Value::String(f.value.clone()) };
+                        json!({ "key": f.key, "type": "file", "src": src, "description": f.description })
                     } else {
                         json!({ "key": f.key, "value": f.value, "type": "text", "description": f.description })
+                    };
+                    if !f.enabled {
+                        v["disabled"] = Value::Bool(true);
                     }
+                    v
                 })
                 .collect();
-            request["body"] = json!({ "mode": "urlencoded", "urlencoded": fields });
+            request["body"] = if has_file {
+                json!({ "mode": "formdata", "formdata": fields })
+            } else {
+                json!({ "mode": "urlencoded", "urlencoded": fields })
+            };
         }
         _ => {}
     }

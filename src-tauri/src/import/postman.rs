@@ -19,7 +19,7 @@ pub(crate) fn import_postman_file(root: &Path, file: &Path) -> Result<PostmanImp
     let mut stats = ImportStats::default();
     let mut failed = 0usize;
     let mut duplicated = 0usize;
-    let content = fs::read_to_string(file).map_err(|e| format!("读取文件失败: {e}"))?;
+    let content = read_import_text(file)?;
     let json: Value =
         serde_json::from_str(&content).map_err(|e| format!("解析 JSON 失败: {e}"))?;
     let info = json
@@ -63,6 +63,8 @@ pub(crate) fn import_postman_file(root: &Path, file: &Path) -> Result<PostmanImp
         .cloned()
         .unwrap_or_default();
     import_postman_items(&folder, &items, &mut stats, &mut failed, &mut duplicated)?;
+    // 一个接口都没有（多半选错了格式）：删除空分组并报错，也不合并环境变量
+    reject_empty_import(root, &folder, 0, "Postman Collection")?;
     // 集合级变量 -> 环境变量集（同名合并，否则新建；无激活环境时自动激活）
     let mut env = String::new();
     let mut vars = 0usize;
@@ -177,8 +179,15 @@ fn import_postman_items(
             .and_then(|v| v.as_str())
             .unwrap_or("未命名")
             .to_string();
-        if item.get("request").is_some() {
-            let request = &item["request"];
+        if let Some(request) = item.get("request") {
+            // v2.1 允许 "request": "https://..." 字符串简写（等价于 GET 该地址）
+            let owned;
+            let request = if let Some(u) = request.as_str() {
+                owned = serde_json::json!({ "method": "GET", "url": u });
+                &owned
+            } else {
+                request
+            };
             let api = match postman_request_to_api(&name, request) {
                 Ok(a) => a,
                 Err(_) => {
@@ -236,12 +245,8 @@ fn postman_request_to_api(name: &str, request: &Value) -> Result<ApiFile, String
         .unwrap_or("GET")
         .to_uppercase();
     let url = request.get("url").unwrap_or(&Value::Null);
-    let url_raw = url
-        .get("raw")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let (path, params) = postman_path_info(url);
+    let url_raw = postman_url_raw(url);
+    let (path, params) = postman_path_info(&url_raw);
 
     // 接口协议分类：WebSocket（method=WS 或 ws://） / GraphQL（body.mode=graphql） / Socket.IO（method=SOCKET.IO 或 socket.io://） / HTTP
     let body_mode = request
@@ -289,6 +294,24 @@ fn postman_request_to_api(name: &str, request: &Value) -> Result<ApiFile, String
     }
 
     let mut query = Vec::new();
+    if url.get("query").is_none() {
+        // 字符串形式的 url（或对象未给 query 数组）：从 raw 中解析 ?a=1&b=2
+        if let Some((_, qs)) = url_raw.split('#').next().unwrap_or("").split_once('?') {
+            for pair in qs.split('&') {
+                let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+                if k.trim().is_empty() {
+                    continue;
+                }
+                query.push(KeyValue {
+                    key: k.trim().to_string(),
+                    value: v.to_string(),
+                    enabled: true,
+                    is_file: false,
+                    description: String::new(),
+                });
+            }
+        }
+    }
     if let Some(arr) = url.get("query").and_then(|v| v.as_array()) {
         for q in arr {
             let key = q
@@ -346,9 +369,49 @@ fn postman_request_to_api(name: &str, request: &Value) -> Result<ApiFile, String
     })
 }
 
+/// Postman url → 原始地址字符串：
+/// 支持字符串形式（v2.1 允许 "url": "https://..."）、对象的 raw，raw 缺失时由 protocol/host/path 拼出
+fn postman_url_raw(url: &Value) -> String {
+    if let Some(s) = url.as_str() {
+        return s.trim().to_string();
+    }
+    if let Some(raw) = url.get("raw").and_then(|v| v.as_str()) {
+        if !raw.trim().is_empty() {
+            return raw.trim().to_string();
+        }
+    }
+    let join = |v: Option<&Value>, sep: &str| -> String {
+        match v {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Array(a)) => a
+                .iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()).or_else(|| x.get("value").and_then(|v| v.as_str()).map(|s| s.to_string())))
+                .collect::<Vec<_>>()
+                .join(sep),
+            _ => String::new(),
+        }
+    };
+    let host = join(url.get("host"), ".");
+    let path = join(url.get("path"), "/");
+    if host.is_empty() && path.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    if let Some(p) = url.get("protocol").and_then(|v| v.as_str()) {
+        if !host.is_empty() {
+            out.push_str(&format!("{p}://"));
+        }
+    }
+    out.push_str(&host);
+    if !path.is_empty() {
+        out.push('/');
+        out.push_str(path.trim_start_matches('/'));
+    }
+    out
+}
+
 /// 从 Postman URL 中提取路径（:id 转为 {id}）与路径参数
-fn postman_path_info(url: &Value) -> (String, Vec<KeyValue>) {
-    let raw = url.get("raw").and_then(|v| v.as_str()).unwrap_or("");
+fn postman_path_info(raw: &str) -> (String, Vec<KeyValue>) {
     let no_query = raw.split('?').next().unwrap_or("");
     let no_hash = no_query.split('#').next().unwrap_or("");
     let after_scheme = match no_hash.splitn(2, "://").nth(1) {
@@ -405,6 +468,25 @@ fn postman_body(body: Option<&Value>) -> BodyData {
             };
             out.raw = raw.to_string();
         }
+        Some("graphql") => {
+            // GraphQL：graphql.query / graphql.variables（字符串 JSON）→ body.raw = {"query", "variables"}
+            let g = body.get("graphql").cloned().unwrap_or(Value::Null);
+            let q = g.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let mut obj = serde_json::Map::new();
+            obj.insert("query".into(), Value::String(q));
+            match g.get("variables") {
+                Some(Value::String(vs)) if !vs.trim().is_empty() => {
+                    let parsed = serde_json::from_str::<Value>(vs).unwrap_or_else(|_| Value::String(vs.clone()));
+                    obj.insert("variables".into(), parsed);
+                }
+                Some(v @ Value::Object(_)) => {
+                    obj.insert("variables".into(), v.clone());
+                }
+                _ => {}
+            }
+            out.mode = "json".into();
+            out.raw = serde_json::to_string_pretty(&Value::Object(obj)).unwrap_or_default();
+        }
         Some("urlencoded") | Some("formdata") => {
             out.mode = "form".into();
             let arr = body
@@ -424,13 +506,19 @@ fn postman_body(body: Option<&Value>) -> BodyData {
                     }
                     // Postman formdata 可带 type: file 表示文件字段
                     let is_file = f.get("type").and_then(|v| v.as_str()).unwrap_or("") == "file";
+                    // 文件字段的路径在 src（字符串或数组），文本字段在 value
+                    let value = if is_file {
+                        match f.get("src") {
+                            Some(Value::String(s)) => s.clone(),
+                            Some(Value::Array(a)) => a.first().and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            _ => String::new(),
+                        }
+                    } else {
+                        f.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string()
+                    };
                     out.form.push(KeyValue {
                         key,
-                        value: f
-                            .get("value")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string(),
+                        value,
                         enabled: !f.get("disabled").and_then(|v| v.as_bool()).unwrap_or(false),
                         is_file,
                         description: String::new(),
