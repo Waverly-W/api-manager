@@ -599,8 +599,14 @@ async fn mock_handler(
     body = body.replace("{{path}}", &path);
 
     // mock.js 占位符 + 自定义占位符渲染（响应体支持 @cname / @integer(1,100) / "list|1-5": […] 等语法）
-    let customs = list_custom_mocks_impl(&state.root);
-    body = render_mock_body(&body, &customs);
+    // 读取 .mock 目录与渲染（可能执行自定义占位符 JS）都放到阻塞线程池，避免占住异步运行时
+    let root = state.root.clone();
+    body = tokio::task::spawn_blocking(move || {
+        let customs = list_custom_mocks_impl(&root);
+        render_mock_body(&body, &customs)
+    })
+        .await
+        .unwrap_or_default();
 
     // 返回内容不为空：body 为空时给出提示（HEAD / 204 等本就无响应体的除外）
     let is_head = method == Method::HEAD || method == Method::OPTIONS;
@@ -1112,7 +1118,16 @@ fn builtin_mock_value(name: &str, args: &str) -> Option<String> {
 /// 执行自定义占位符 JS 代码：代码为 (ctx) => 返回值 的函数（boa 纯 Rust JS 引擎）。
 /// 完整支持 ctx.randInt / ctx.pick / ctx.random / ctx.pad / ctx.seq；失败返回 None（保留原样）。
 fn run_custom_mock_code(code: &str) -> Option<String> {
-    let mut ctx = boa_engine::Context::default();
+    let code = code.to_string();
+    // 独立线程 + 超时：自定义占位符死循环时不会永久占住 Mock 服务的工作线程
+    crate::prescript::run_js_with_timeout(std::time::Duration::from_secs(2), move || {
+        run_custom_mock_code_inner(&code)
+    })
+    .flatten()
+}
+
+fn run_custom_mock_code_inner(code: &str) -> Option<String> {
+    let mut ctx = crate::prescript::limited_js_context();
     let src = format!(
         "const ctx = {{ randInt: (a, b) => a + Math.floor(Math.random() * (b - a + 1)), pick: (arr) => arr[Math.floor(Math.random() * arr.length)], random: Math.random, pad: (n) => String(n).padStart(2, '0'), seq: (() => {{ let i = 0; return () => Date.now().toString(36) + (i++).toString(36); }})() }}; (() => {{ const v = ({0})(ctx); if (typeof v === 'string') return v; if (v === undefined || v === null) return ''; return JSON.stringify(v); }})()",
         code

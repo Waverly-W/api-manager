@@ -16,6 +16,35 @@ use serde::{Deserialize, Serialize};
 use crate::{EnvVariable, Environment, KeyValue, WorkspaceState};
 use tauri::State;
 
+/// 单个循环的最大迭代次数（boa 默认不限，`while(true){}` 会让线程永远卡住）
+pub(crate) const JS_LOOP_ITERATION_LIMIT: u64 = 5_000_000;
+/// 前置脚本最长执行时间
+const PRESCRIPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// 创建带执行限制的 JS 上下文（循环迭代上限；递归深度沿用 boa 默认上限）
+pub(crate) fn limited_js_context() -> Context {
+    let mut ctx = Context::default();
+    ctx.runtime_limits_mut().set_loop_iteration_limit(JS_LOOP_ITERATION_LIMIT);
+    ctx
+}
+
+/// 在独立线程中执行 f，超时返回 None。
+/// boa 不支持中断执行：超时后该线程会继续运行直到触发循环上限后自行结束，但不再阻塞调用方。
+pub(crate) fn run_js_with_timeout<T: Send + 'static>(
+    timeout: std::time::Duration,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("js-runner".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let _ = tx.send(f());
+        })
+        .ok()?;
+    rx.recv_timeout(timeout).ok()
+}
+
 /// 前置脚本运行结果
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,7 +156,7 @@ JSON.stringify({{ logs: __logs, result: (typeof __ret === 'string') ? __ret : ((
     );
     let src = format!("{ESCAPE_POLYFILL}\n{CRYPTO_JS}\n{SM3_JS}\n{skeleton}");
 
-    let mut ctx = Context::default();
+    let mut ctx = limited_js_context();
     let v = ctx
         .eval(Source::from_bytes(src.as_bytes()))
         .map_err(|e| format!("脚本执行失败: {e}"))?;
@@ -188,7 +217,7 @@ fn write_env_vars(root: &std::path::Path, vars: &HashMap<String, String>) -> Res
 
 /// 前置脚本测试命令：读取接口参数 + 全局变量，执行脚本并返回日志与结果；
 /// 脚本内 global.set 的变量自动写回「环境」当前激活环境
-#[tauri::command]
+#[tauri::command(async)]
 pub fn run_prescript(
     state: State<'_, WorkspaceState>,
     code: String,
@@ -198,7 +227,11 @@ pub fn run_prescript(
     body: String,
     globals: HashMap<String, String>,
 ) -> Result<PrescriptResult, String> {
-    let result = run_prescript_impl(&code, &query, &path, &headers, &body, &globals)?;
+    // 独立线程 + 超时执行：脚本死循环不会卡住界面或命令线程
+    let result = run_js_with_timeout(PRESCRIPT_TIMEOUT, move || {
+        run_prescript_impl(&code, &query, &path, &headers, &body, &globals)
+    })
+    .ok_or_else(|| format!("脚本执行超时（超过 {} 秒），请检查是否存在死循环", PRESCRIPT_TIMEOUT.as_secs()))??;
     // global.set 的变量写回环境（前端保存时也会调用 set_global_vars，幂等）
     let root = crate::workspace_root(&state)?;
     write_env_vars(&root, &result.globals)?;
@@ -226,6 +259,24 @@ pub fn set_global_vars(
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn test_infinite_loop_is_stopped() {
+        let start = std::time::Instant::now();
+        let r = run_prescript_impl("while (true) {}", &[], &[], &[], "", &HashMap::new());
+        // 死循环被 try/catch 捕获为日志或直接报错，都不能无限卡住
+        match r {
+            Ok(res) => assert!(res.logs.iter().any(|l| l.contains("[error]")), "{:?}", res.logs),
+            Err(_) => {}
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(60));
+        // 超时包装：超时返回 None
+        let v = run_js_with_timeout(std::time::Duration::from_millis(50), || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            1
+        });
+        assert!(v.is_none());
+    }
 
     fn run(code: &str) -> PrescriptResult {
         let mut globals = HashMap::new();
