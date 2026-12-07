@@ -350,3 +350,124 @@ fn test_user_agent_builtin() {
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(v["t"].as_str().unwrap().len() <= 1000);
     }
+
+fn test_route(path: &str, source: &str, uuid: &str) -> MockRoute {
+    MockRoute {
+        method: "GET".into(),
+        segments: vec![Segment::Literal(path.into())],
+        status: 200,
+        headers: vec![],
+        delay_ms: 0,
+        body: String::new(),
+        source: PathBuf::from(source),
+        uuid: uuid.into(),
+    }
+}
+
+#[test]
+fn test_apply_api_route_keeps_position() {
+    let mut routes = vec![test_route("a", "/w/a.json", "ua"), test_route("b", "/w/b.json", "ub"), test_route("c", "/w/c.json", "uc")];
+    // 按来源路径命中：原位替换
+    apply_api_route(&mut routes, Path::new("/w/b.json"), "ub", Some(test_route("b2", "/w/b.json", "ub")));
+    let names: Vec<String> = routes.iter().map(|r| route_path_str(r)).collect();
+    assert_eq!(names, vec!["/a", "/b2", "/c"]);
+    // 来源路径对不上时按 uuid 兜底（如文件被改名）
+    apply_api_route(&mut routes, Path::new("/w/a-renamed.json"), "ua", Some(test_route("a2", "/w/a-renamed.json", "ua")));
+    assert_eq!(route_path_str(&routes[0]), "/a2");
+    assert_eq!(routes[0].source, PathBuf::from("/w/a-renamed.json"));
+    // Mock 关闭：删除对应路由
+    apply_api_route(&mut routes, Path::new("/w/b.json"), "ub", None);
+    assert_eq!(routes.len(), 2);
+    assert_eq!(route_path_str(&routes[1]), "/c");
+    // 新开启：追加到末尾
+    apply_api_route(&mut routes, Path::new("/w/d.json"), "ud", Some(test_route("d", "/w/d.json", "ud")));
+    assert_eq!(route_path_str(&routes[2]), "/d");
+    // 都不存在且无新路由：不变
+    apply_api_route(&mut routes, Path::new("/w/x.json"), "", None);
+    assert_eq!(routes.len(), 3);
+}
+
+#[test]
+fn test_load_api_route_single_file() {
+    let root = std::env::temp_dir().join(format!("apim-load-route-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("g")).unwrap();
+    std::fs::create_dir_all(root.join(".hidden")).unwrap();
+    let api = |enabled: bool| {
+        serde_json::json!({
+            "uuid": "u-1", "name": "n", "method": "GET", "path": "/api/one",
+            "url": "", "description": "", "headers": [], "query": [], "params": [],
+            "body": { "mode": "none", "raw": "", "form": [] },
+            "mock": { "enabled": enabled, "status": 200, "headers": [], "delay": 0, "body": "{}" },
+            "examples": [], "responses": [], "docParams": [], "deprecated": false, "protocol": "http"
+        })
+        .to_string()
+    };
+    let f = root.join("g").join("one.json");
+    std::fs::write(&f, api(true)).unwrap();
+    let (uuid, route) = load_api_route(&root, &f);
+    assert_eq!(uuid, "u-1");
+    let route = route.unwrap();
+    assert_eq!(route.source, f);
+    assert_eq!(route_path_str(&route), "/api/one");
+    // 与 scan_workspace 的结果一致（来源路径相同，可被单接口热更新定位）
+    let scanned = scan_workspace(&root);
+    assert_eq!(scanned.len(), 1);
+    assert_eq!(scanned[0].source, f);
+    // Mock 关闭：uuid 仍返回（用于兜底删除），路由为 None
+    std::fs::write(&f, api(false)).unwrap();
+    let (uuid, route) = load_api_route(&root, &f);
+    assert_eq!(uuid, "u-1");
+    assert!(route.is_none());
+    // 点开头目录 / 不存在的文件：与 scan 一致，不收录
+    let hidden = root.join(".hidden").join("one.json");
+    std::fs::write(&hidden, api(true)).unwrap();
+    assert!(load_api_route(&root, &hidden).1.is_none());
+    assert!(load_api_route(&root, &root.join("g").join("missing.json")).1.is_none());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_custom_mock_compiled_once_per_render() {
+    // 同一次渲染内：同一段代码只编译一次（闭包计数器递增），ctx.seq 共享、不重复
+    let customs = vec![
+        CustomMock {
+            name: "counter".into(),
+            enabled: true,
+            desc: String::new(),
+            code: "(() => { let n = 0; return (ctx) => ++n; })()".into(),
+        },
+        CustomMock { name: "sid".into(), enabled: true, desc: String::new(), code: "(ctx) => ctx.seq()".into() },
+        CustomMock { name: "bad".into(), enabled: true, desc: String::new(), code: "(ctx) => {".into() },
+    ];
+    let out = render_mock_body(r#"{"list|5": [{"n": "@counter", "s": "@sid", "b": "@bad"}]}"#, &customs);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let arr = v["list"].as_array().unwrap();
+    let ns: Vec<&str> = arr.iter().map(|x| x["n"].as_str().unwrap()).collect();
+    assert_eq!(ns, vec!["1", "2", "3", "4", "5"]);
+    let mut ss: Vec<&str> = arr.iter().map(|x| x["s"].as_str().unwrap()).collect();
+    ss.sort();
+    ss.dedup();
+    assert_eq!(ss.len(), 5, "ctx.seq 在同一次渲染内应不重复");
+    // 编译失败的占位符保留原样
+    assert!(arr.iter().all(|x| x["b"] == "@bad"));
+    // 下一次渲染重新开始（Context 不跨请求复用）
+    let out2 = render_mock_body(r#"{"n": "@counter"}"#, &customs);
+    let v2: serde_json::Value = serde_json::from_str(&out2).unwrap();
+    assert_eq!(v2["n"], "1");
+}
+
+#[test]
+fn test_custom_mock_runaway_code_keeps_placeholder() {
+    // 死循环：触发循环上限或整体超时，占位符保留原样，其余字段照常渲染
+    let customs = vec![CustomMock {
+        name: "spin".into(),
+        enabled: true,
+        desc: String::new(),
+        code: "(ctx) => { while (true) {} }".into(),
+    }];
+    let out = render_mock_body(r#"{"a": "@spin", "b": "@integer(1,1)"}"#, &customs);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["a"], "@spin");
+    assert_eq!(v["b"], "1");
+}

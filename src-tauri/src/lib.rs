@@ -77,6 +77,8 @@ pub struct MockRunState {
     pub envs: Mutex<Option<std::sync::Arc<std::sync::RwLock<HashMap<String, String>>>>>,
     /// 当前工作区根目录（切换工作区后 reload 时同步更新，自定义占位符从这里读取）
     pub root: Mutex<Option<std::sync::Arc<std::sync::RwLock<PathBuf>>>>,
+    /// 自定义占位符缓存（start / reload / 保存或删除占位符时刷新，请求处理时不再读盘）
+    pub customs: Mutex<Option<std::sync::Arc<std::sync::RwLock<Vec<crate::mock::CustomMock>>>>>,
 }
 
 /// 系统托盘相关状态
@@ -941,6 +943,232 @@ fn build_folder_node(dir: &Path) -> Result<TreeNode, String> {
     })
 }
 
+// ---------- 接口树：接口文件的轻量解析 ----------
+//
+// read_tree 只需要接口文件里少数几个字段。用只含这些字段的结构体解析，
+// 其余字段（请求体、响应示例、mock 规则等）由 serde 直接跳过、不分配内存。
+// 字段取值语义与 `serde_json::Value` 的 `as_str` / `as_bool` / `as_u64` 完全一致：
+// 类型不符时视为缺失（而不是让整个文件解析失败）。
+
+/// 宽松标量：只保留字符串 / 布尔 / 非负整数，其它类型（含 null、数组、对象、负数、小数）视为缺失
+#[derive(Default)]
+enum LooseScalar {
+    Str(String),
+    Bool(bool),
+    U64(u64),
+    #[default]
+    Other,
+}
+
+impl LooseScalar {
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            LooseScalar::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+    fn as_bool(&self) -> Option<bool> {
+        match self {
+            LooseScalar::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            LooseScalar::U64(n) => Some(*n),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for LooseScalar {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = LooseScalar;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("any JSON value")
+            }
+            fn visit_str<E>(self, v: &str) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::Str(v.to_string()))
+            }
+            fn visit_string<E>(self, v: String) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::Str(v))
+            }
+            fn visit_bool<E>(self, v: bool) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::Bool(v))
+            }
+            fn visit_u64<E>(self, v: u64) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::U64(v))
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<LooseScalar, E> {
+                Ok(u64::try_from(v).map(LooseScalar::U64).unwrap_or(LooseScalar::Other))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::Other)
+            }
+            fn visit_unit<E>(self) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::Other)
+            }
+            fn visit_none<E>(self) -> Result<LooseScalar, E> {
+                Ok(LooseScalar::Other)
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<LooseScalar, A::Error> {
+                IgnoredAny.visit_seq(seq)?;
+                Ok(LooseScalar::Other)
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<LooseScalar, A::Error> {
+                IgnoredAny.visit_map(map)?;
+                Ok(LooseScalar::Other)
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+/// 宽松对象：是 JSON 对象时按 T 解析，其它类型视为缺失（对应 `v.get("x")` 后再 `.get(..)` 取不到值）
+struct LooseObj<T>(Option<T>);
+
+impl<T> Default for LooseObj<T> {
+    fn default() -> Self {
+        LooseObj(None)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for LooseObj<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+        struct V<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for V<T> {
+            type Value = LooseObj<T>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("any JSON value")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                T::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(|t| LooseObj(Some(t)))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                IgnoredAny.visit_seq(seq)?;
+                Ok(LooseObj(None))
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(LooseObj(None))
+            }
+        }
+        d.deserialize_any(V(std::marker::PhantomData))
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ApiNodeMockLite {
+    enabled: LooseScalar,
+}
+
+/// net（TCP/UDP）与 mq 的地址部分；mq 额外有 type / topic
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ApiNodeEndpointLite {
+    host: LooseScalar,
+    port: LooseScalar,
+    #[serde(rename = "type")]
+    kind: LooseScalar,
+    topic: LooseScalar,
+}
+
+/// 接口树节点只关心的接口文件字段
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ApiNodeLite {
+    name: LooseScalar,
+    method: LooseScalar,
+    path: LooseScalar,
+    mock: LooseObj<ApiNodeMockLite>,
+    deprecated: LooseScalar,
+    protocol: LooseScalar,
+    uuid: LooseScalar,
+    net: LooseObj<ApiNodeEndpointLite>,
+    mq: LooseObj<ApiNodeEndpointLite>,
+}
+
+/// 解析接口文件中树节点所需的字段；JSON 非法时返回 None。
+/// 键重复时直接解析会报错，此时退回 Value（后出现的键覆盖前面的），与原先按 Value 解析的结果一致。
+fn parse_api_node_lite(content: &str) -> Option<ApiNodeLite> {
+    serde_json::from_str::<ApiNodeLite>(content).ok().or_else(|| {
+        let v = serde_json::from_str::<Value>(content).ok()?;
+        serde_json::from_value::<ApiNodeLite>(v).ok()
+    })
+}
+
+#[cfg(test)]
+mod api_node_lite_tests {
+    use super::*;
+
+    fn node_of(json: &str) -> TreeNode {
+        let dir = std::env::temp_dir().join(format!("api-node-lite-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("接口.json");
+        fs::write(&p, json).unwrap();
+        let n = build_api_node(&p);
+        let _ = fs::remove_dir_all(&dir);
+        n
+    }
+
+    #[test]
+    fn lite_parse_matches_value_semantics() {
+        // 类型不符的字段按缺失处理，不影响其它字段
+        let n = node_of(r#"{"name":123,"method":"POST","path":["x"],"mock":{"enabled":"yes"},"deprecated":true,"uuid":"  u1 ","body":{"a":[1,2,{"b":null}]}}"#);
+        assert_eq!(n.name, "接口");
+        assert_eq!(n.method.as_deref(), Some("POST"));
+        assert_eq!(n.endpoint, None);
+        assert_eq!(n.mock_enabled, None);
+        assert_eq!(n.deprecated, Some(true));
+        assert_eq!(n.uuid.as_deref(), Some("u1"));
+        // TCP：端口为负数 / 小数时视为缺失
+        let n = node_of(r#"{"name":"t","method":"GET","protocol":"tcp","net":{"host":"10.0.0.1","port":-1}}"#);
+        assert_eq!(n.method, None);
+        assert_eq!(n.endpoint.as_deref(), Some("10.0.0.1"));
+        let n = node_of(r#"{"protocol":"udp","net":{"port":9000}}"#);
+        assert_eq!(n.endpoint.as_deref(), Some("127.0.0.1:9000"));
+        let n = node_of(r#"{"protocol":"tcp","net":"bad"}"#);
+        assert_eq!(n.endpoint.as_deref(), Some("127.0.0.1"));
+        // MQ：type 为空串时默认 kafka；未填主题时展示 broker 地址
+        let n = node_of(r#"{"protocol":"mq","mq":{"type":" ","host":"mq.local","port":9092,"topic":""}}"#);
+        assert_eq!(n.mq_type.as_deref(), Some("kafka"));
+        assert_eq!(n.endpoint.as_deref(), Some("mq.local:9092"));
+        let n = node_of(r#"{"protocol":"mq","mq":{"type":"rabbitmq","topic":" orders "}}"#);
+        assert_eq!(n.mq_type.as_deref(), Some("rabbitmq"));
+        assert_eq!(n.endpoint.as_deref(), Some("orders"));
+        // 重复键：后出现的覆盖前面的（与 Value 一致）
+        let n = node_of(r#"{"name":"a","name":"b","mock":{"enabled":false,"enabled":true}}"#);
+        assert_eq!(n.name, "b");
+        assert_eq!(n.mock_enabled, Some(true));
+        // 非法 JSON：全部回退默认
+        let n = node_of("{bad");
+        assert_eq!(n.name, "接口");
+        assert_eq!(n.method, None);
+    }
+}
+
 fn build_api_node(path: &Path) -> TreeNode {
     let stem = path
         .file_stem()
@@ -956,59 +1184,46 @@ fn build_api_node(path: &Path) -> TreeNode {
     let mut mq_type = None;
 
     if let Ok(content) = fs::read_to_string(path) {
-        if let Ok(v) = serde_json::from_str::<Value>(&content) {
-            if let Some(n) = v.get("name").and_then(|x| x.as_str()) {
+        if let Some(v) = parse_api_node_lite(&content) {
+            if let Some(n) = v.name.as_str() {
                 if !n.trim().is_empty() {
                     name = n.to_string();
                 }
             }
-            method = v.get("method").and_then(|x| x.as_str()).map(String::from);
-            endpoint = v.get("path").and_then(|x| x.as_str()).map(String::from);
-            mock_enabled = v
-                .get("mock")
-                .and_then(|m| m.get("enabled"))
-                .and_then(|e| e.as_bool());
-            deprecated = v.get("deprecated").and_then(|d| d.as_bool());
-            protocol = v.get("protocol").and_then(|x| x.as_str()).map(String::from);
+            method = v.method.as_str().map(String::from);
+            endpoint = v.path.as_str().map(String::from);
+            mock_enabled = v.mock.0.as_ref().and_then(|m| m.enabled.as_bool());
+            deprecated = v.deprecated.as_bool();
+            protocol = v.protocol.as_str().map(String::from);
             // TCP / UDP 接口没有 HTTP 方法，列表中把端点展示为 host:port
             if matches!(protocol.as_deref(), Some("tcp") | Some("udp")) {
                 method = None;
-                let net = v.get("net");
-                let host = net
-                    .and_then(|n| n.get("host"))
-                    .and_then(|h| h.as_str())
-                    .unwrap_or("127.0.0.1");
-                let port = net.and_then(|n| n.get("port")).and_then(|p| p.as_u64());
+                let net = v.net.0.as_ref();
+                let host = net.and_then(|n| n.host.as_str()).unwrap_or("127.0.0.1");
+                let port = net.and_then(|n| n.port.as_u64());
                 endpoint = Some(match port {
                     Some(p) => format!("{host}:{p}"),
                     None => host.to_string(),
                 });
             }
             uuid = v
-                .get("uuid")
-                .and_then(|x| x.as_str())
+                .uuid
+                .as_str()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(String::from);
             // MQ 接口：列表展示消息队列类型图标，端点展示主题（未填主题时展示 broker 地址）
             if protocol.as_deref() == Some("mq") {
                 method = None;
-                let mq = v.get("mq");
+                let mq = v.mq.0.as_ref();
                 let kind = mq
-                    .and_then(|m| m.get("type"))
-                    .and_then(|x| x.as_str())
+                    .and_then(|m| m.kind.as_str())
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or("kafka");
                 mq_type = Some(kind.to_string());
-                let topic = mq
-                    .and_then(|m| m.get("topic"))
-                    .and_then(|x| x.as_str())
-                    .unwrap_or("");
-                let host = mq
-                    .and_then(|m| m.get("host"))
-                    .and_then(|x| x.as_str())
-                    .unwrap_or("127.0.0.1");
-                let port = mq.and_then(|m| m.get("port")).and_then(|p| p.as_u64());
+                let topic = mq.and_then(|m| m.topic.as_str()).unwrap_or("");
+                let host = mq.and_then(|m| m.host.as_str()).unwrap_or("127.0.0.1");
+                let port = mq.and_then(|m| m.port.as_u64());
                 endpoint = Some(if topic.trim().is_empty() {
                     match port {
                         Some(p) => format!("{host}:{p}"),
@@ -1304,7 +1519,7 @@ fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
     Ok(def)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
     let p = settings_path(&app)?;
     if let Some(parent) = p.parent() {
@@ -1321,6 +1536,9 @@ fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
 // 因此所有「加载接口」相关的命令统一标注 `#[tauri::command(async)]`，
 // 让 Tauri 把命令丢到工作线程执行，返回值照常通过 invoke 的 Promise 回传，
 // 前端调用方式不变，但不再阻塞主屏幕渲染。
+// 注意：`(async)` 加在同步 fn 上时，函数体是在 `async_runtime::spawn` 出来的任务里直接调用的，
+// 即跑在 tokio 工作线程上（不是 spawn_blocking）。普通的小文件读写可以接受；
+// git / svn 这类走网络、耗时不可控的命令改为 async fn + spawn_blocking（见 run_blocking）。
 
 /// 工作区版本控制信息（检测 .git / .svn）
 #[derive(Serialize)]
@@ -1384,10 +1602,28 @@ fn now_stamp() -> String {
     chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
+/// 在阻塞线程池中执行耗时的同步操作（外部进程 / 网络 I/O），避免占住 tokio 工作线程
+async fn run_blocking<T, F>(f: F) -> Result<T, String>
+where
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+    T: Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("后台任务执行失败: {e}"))?
+}
+
 /// 同步：git pull / svn update；remote=false 时仅 git fetch（不触碰工作区）
+///
+/// git pull / push 走网络、耗时不可控：命令本身是 async fn，实际的外部进程调用
+/// 放到 spawn_blocking 线程池里执行，既不卡主线程也不占 tokio 工作线程。
 #[tauri::command]
-fn vcs_sync(state: State<'_, WorkspaceState>, remote: bool) -> Result<String, String> {
+async fn vcs_sync(state: State<'_, WorkspaceState>, remote: bool) -> Result<String, String> {
     let root = workspace_root(&state)?;
+    run_blocking(move || vcs_sync_at(&root, remote)).await
+}
+
+fn vcs_sync_at(root: &Path, remote: bool) -> Result<String, String> {
     match detect_vcs(&root).as_deref() {
         Some("git") => {
             if remote {
@@ -1403,8 +1639,12 @@ fn vcs_sync(state: State<'_, WorkspaceState>, remote: bool) -> Result<String, St
 
 /// 提交并推送远程：git add -A + commit + push / svn add + commit；remote=false 时只提交不推送
 #[tauri::command]
-fn vcs_commit_push(state: State<'_, WorkspaceState>, remote: bool) -> Result<String, String> {
+async fn vcs_commit_push(state: State<'_, WorkspaceState>, remote: bool) -> Result<String, String> {
     let root = workspace_root(&state)?;
+    run_blocking(move || vcs_commit_push_at(&root, remote)).await
+}
+
+fn vcs_commit_push_at(root: &Path, remote: bool) -> Result<String, String> {
     let msg = format!("接口文档更新 {}", now_stamp());
     match detect_vcs(&root).as_deref() {
         Some("git") => {
@@ -1624,19 +1864,17 @@ fn read_api(state: State<'_, WorkspaceState>, path: String) -> Result<ApiFile, S
 pub(crate) fn read_api_file(path: &str) -> Result<ApiFile, String> {
     let content = fs::read_to_string(&path).map_err(|e| format!("读取失败: {e}"))?;
     // 仅旧文件（无 responses 字段）需要迁移补全；显式保存过空列表的接口保持原样
-    let has_responses = serde_json::from_str::<Value>(&content)
-        .ok()
-        .map(|v| v.get("responses").is_some())
-        .unwrap_or(false);
-    let mut api: ApiFile =
-        serde_json::from_str(&content).map_err(|e| format!("JSON 解析失败: {e}"))?;
+    // 只解析一遍文本：先得到 Value 判断 responses 是否存在，再把 Value 转成 ApiFile（字符串按值移动，不再复制）
+    let v: Value = serde_json::from_str(&content).map_err(|e| format!("JSON 解析失败: {e}"))?;
+    let has_responses = v.get("responses").is_some();
+    let mut api: ApiFile = serde_json::from_value(v).map_err(|e| format!("JSON 解析失败: {e}"))?;
     if !has_responses {
         ensure_responses(&mut api);
     }
     Ok(api)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_api(state: State<'_, WorkspaceState>, path: String, data: ApiFile) -> Result<String, String> {
     let root = workspace_root(&state)?;
     let p = resolve_in_workspace(&root, &path)?;
@@ -1660,7 +1898,7 @@ pub(crate) fn save_api_file(path: String, data: ApiFile) -> Result<String, Strin
 }
 
 /// 保存接口新版本：写入工作区根目录 .version/<uuid>/<名称>.<版本号>.json
-#[tauri::command]
+#[tauri::command(async)]
 fn save_api_version(
     state: State<'_, WorkspaceState>,
     data: ApiFile,
@@ -1814,7 +2052,7 @@ fn read_api_version(state: State<'_, WorkspaceState>, path: String) -> Result<St
 }
 
 /// 保存对象版本快照（.object_version/<uuid>/<版本号>.json）
-#[tauri::command]
+#[tauri::command(async)]
 fn save_object_version(
     state: State<'_, WorkspaceState>,
     uuid: String,
@@ -1825,7 +2063,7 @@ fn save_object_version(
 }
 
 /// 对象版本列表
-#[tauri::command]
+#[tauri::command(async)]
 fn list_object_versions(
     state: State<'_, WorkspaceState>,
     uuid: String,
@@ -1835,7 +2073,7 @@ fn list_object_versions(
 }
 
 /// 读取指定版本的对象快照
-#[tauri::command]
+#[tauri::command(async)]
 fn read_object_version(
     state: State<'_, WorkspaceState>,
     uuid: String,
@@ -1897,7 +2135,7 @@ fn find_api_path_by_name(root: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// 恢复到指定历史版本：先把当前状态默认保存为一个新版本（备份），再把版本内容写回接口主文件
-#[tauri::command]
+#[tauri::command(async)]
 fn restore_api_version(
     state: State<'_, WorkspaceState>,
     version_path: String,
@@ -1925,7 +2163,7 @@ fn restore_api_version_at(root: &Path, version_path: &str, uuid: &str) -> Result
     Ok(main.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_api(
     state: State<'_, WorkspaceState>,
     dir: String,
@@ -2060,7 +2298,7 @@ fn create_api(
     Ok(file_path.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_folder(
     state: State<'_, WorkspaceState>,
     parent: String,
@@ -2103,7 +2341,7 @@ fn create_folder(
 
 /// 拖动排序：按传入的有序子项路径列表，把父分组 __info.json 的 dirs / apis 顺序列表
 /// 分别设为对应顺序（分组目录 → dirs，接口 JSON → apis）
-#[tauri::command]
+#[tauri::command(async)]
 fn reorder_children(
     state: State<'_, WorkspaceState>,
     parent: String,
@@ -2137,7 +2375,7 @@ fn reorder_children(
 }
 
 /// 拖动排序微调：把单个接口 / 分组的 order 改为指定值（放前面 = 目标 -1，放后面 = 目标 +1）
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_entry(
     state: State<'_, WorkspaceState>,
     path: String,
@@ -2211,7 +2449,7 @@ fn rename_entry(
     Ok(new_path.to_string_lossy().into_owned())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_entry(state: State<'_, WorkspaceState>, path: String) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let target = PathBuf::from(&path);
@@ -2239,7 +2477,7 @@ fn delete_entry(state: State<'_, WorkspaceState>, path: String) -> Result<(), St
 
 /// 复制接口/分组到其所在目录：接口重新生成 uuid（分组则递归复制整棵树，
 /// 其中每个接口都重新生成 uuid），名称追加「 副本」，重名自动加序号。
-#[tauri::command]
+#[tauri::command(async)]
 fn copy_entry(state: State<'_, WorkspaceState>, path: String) -> Result<String, String> {
     let root = workspace_root(&state)?;
     let src = PathBuf::from(&path);
@@ -2334,7 +2572,7 @@ fn copy_dir_with_new_uuids(src: &Path, dst: &Path) -> Result<(), String> {
 }
 
 /// 移动接口/目录到目标目录（跨目录拖拽）。目录不能移入自身或其子目录。
-#[tauri::command]
+#[tauri::command(async)]
 fn move_entry(
     state: State<'_, WorkspaceState>,
     src: String,
@@ -2414,7 +2652,7 @@ fn read_info(state: State<'_, WorkspaceState>, path: String) -> Result<InfoJson,
     Ok(read_info_file(&p))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_info(
     state: State<'_, WorkspaceState>,
     path: String,
@@ -2451,7 +2689,7 @@ fn write_folder_collapsed(dir: &Path, collapsed: bool) -> Result<(), String> {
     write_pretty(&dir.join(INFO_FILE), &info)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_folder_collapsed(
     state: State<'_, WorkspaceState>,
     path: String,
@@ -2467,7 +2705,7 @@ fn set_folder_collapsed(
 
 /// 记录工作区最近一次选中的接口：写入根目录 __info.json 的 selectedApi
 /// （相对工作区根目录的路径），重开工作区时前端默认选中该接口；传空清除记录
-#[tauri::command]
+#[tauri::command(async)]
 fn set_workspace_selected_api(
     state: State<'_, WorkspaceState>,
     rel: Option<String>,
@@ -2553,7 +2791,7 @@ fn sanitize_favorites(uuids: Vec<String>) -> Vec<String> {
 }
 
 /// 覆盖保存收藏列表（用于拖动排序 / 批量更新），返回去重后的列表
-#[tauri::command]
+#[tauri::command(async)]
 fn save_favorites(
     state: State<'_, WorkspaceState>,
     uuids: Vec<String>,
@@ -2567,7 +2805,7 @@ fn save_favorites(
 }
 
 /// 收藏 / 取消收藏指定接口，返回操作后是否已收藏
-#[tauri::command]
+#[tauri::command(async)]
 fn toggle_favorite(
     state: State<'_, WorkspaceState>,
     uuid: String,
@@ -2591,7 +2829,7 @@ fn toggle_favorite(
 
 /// 标记 / 取消标记“已废弃”：接口写入其 JSON 文件的 deprecated 字段，
 /// 分组写入其目录下 __info.json 的 deprecated 字段。返回新的废弃状态。
-#[tauri::command]
+#[tauri::command(async)]
 fn toggle_deprecated(
     state: State<'_, WorkspaceState>,
     path: String,
@@ -2634,7 +2872,7 @@ fn read_envs(state: State<'_, WorkspaceState>) -> Result<EnvStore, String> {
     Ok(read_env_file(&root))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_envs(state: State<'_, WorkspaceState>, data: EnvStore) -> Result<(), String> {
     let root = workspace_root(&state)?;
     write_pretty(&root.join(ENV_FILE), &data)
@@ -2649,6 +2887,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(WorkspaceState::default())
         .manage(MockRunState::default())
+        .manage(crate::tray::WindowLifecycle::default())
         .setup(|app| {
             crate::tray::setup_tray(app)?;
             // 启动后异步检查 GitHub Releases（延迟 3 秒避免与启动抢资源，失败静默）
@@ -2660,17 +2899,27 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // 点击窗口关闭按钮 -> 隐藏到托盘（而非退出）
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let exiting = window
-                    .app_handle()
-                    .try_state::<TrayState>()
-                    .map(|s| s.exiting.load(Ordering::Relaxed))
-                    .unwrap_or(false);
-                if !exiting {
-                    api.prevent_close();
-                    let _ = window.hide();
+            if window.label() != crate::tray::MAIN_WINDOW_LABEL {
+                return;
+            }
+            match event {
+                // 点击窗口关闭按钮 -> 隐藏到托盘（而非退出），并开始计时：长时间隐藏后销毁 WebView 释放内存
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    let exiting = window
+                        .app_handle()
+                        .try_state::<TrayState>()
+                        .map(|s| s.exiting.load(Ordering::Relaxed))
+                        .unwrap_or(false);
+                    if !exiting {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        crate::tray::on_main_window_hidden(window.app_handle());
+                    }
                 }
+                tauri::WindowEvent::Destroyed => {
+                    crate::tray::on_main_window_destroyed(window.app_handle());
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -2767,10 +3016,37 @@ pub fn run() {
             crate::objects::import_json_object,
             crate::objects::import_ddl,
             crate::objects::object_usage,
-            mock_reload
+            mock_reload,
+            crate::mock::mock_reload_api,
+            crate::tray::flush_done,
+            crate::tray::take_pending_tray_events
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| match event {
+            // 主窗口长时间隐藏后会被销毁：最后一个窗口关闭时阻止退出，保持托盘与 Mock 服务运行；
+            // 托盘「退出」走 app.exit(0)（code 为 Some）且已置 exiting 标志，正常退出
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
+                let exiting = app
+                    .try_state::<TrayState>()
+                    .map(|s| s.exiting.load(Ordering::Relaxed))
+                    .unwrap_or(false);
+                if code.is_none() && !exiting {
+                    api.prevent_exit();
+                }
+            }
+            // macOS 点击 Dock 图标：窗口隐藏或已销毁时重新显示（必要时重建）
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } => {
+                if !has_visible_windows {
+                    crate::tray::show_main_window(app);
+                }
+            }
+            _ => {}
+        });
 }
 
 #[cfg(test)]

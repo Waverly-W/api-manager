@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { mockReload, mockStart, mockStop } from "../commands";
+import { mockReload, mockReloadApi, mockStart, mockStop } from "../commands";
 import { MockStatus } from "../types";
 
 /**
@@ -18,6 +18,16 @@ export function useMock(opts: {
     if (!running) return;
     try {
       setMock(await mockReload());
+    } catch {
+      /* noop */
+    }
+  }, []);
+
+  /** 自动保存单个接口后，若 Mock 服务运行中则只热更新这一个接口的路由（比全量 reload 轻） */
+  const reloadMockApiIfRunning = useCallback(async (running: boolean, path: string) => {
+    if (!running || !path) return;
+    try {
+      setMock(await mockReloadApi(path));
     } catch {
       /* noop */
     }
@@ -47,6 +57,7 @@ export function useMock(opts: {
     mock,
     setMock,
     reloadMockIfRunning,
+    reloadMockApiIfRunning,
     toggleMock,
   };
 }

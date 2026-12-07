@@ -253,14 +253,14 @@ fn changed_globals(before: &HashMap<String, String>, after: &HashMap<String, Str
 }
 
 /// 读取全局变量：即「环境」当前激活环境的所有启用变量
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_global_vars(state: State<'_, WorkspaceState>) -> Result<HashMap<String, String>, String> {
     let root = crate::workspace_root(&state)?;
     Ok(crate::read_env_map(&root))
 }
 
 /// 保存全局变量：写回「环境」当前激活环境（存在则更新值，不存在则新增变量行）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_global_vars(
     state: State<'_, WorkspaceState>,
     vars: HashMap<String, String>,

@@ -32,7 +32,7 @@ fn write_json(root: &Path, dir: &str, file: &str, value: &serde_json::Value) -> 
 }
 
 /// 在空工作区中生成演示案例（示例分组 + 接口 + 环境变量）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn create_demo(
     state: State<'_, WorkspaceState>,
     types: Option<Vec<String>>,

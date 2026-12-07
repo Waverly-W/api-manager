@@ -40,6 +40,7 @@ import { useImports } from "../../hooks/useImports";
 import { useVcs } from "../../hooks/useVcs";
 import { useShortcuts } from "../../hooks/useShortcuts";
 import { useObjects } from "../../hooks/useObjects";
+import { useHideFlush } from "../../hooks/useHideFlush";
 import { GenLogItem } from "../../commands";
 import { useT } from "../../i18n";
 
@@ -112,7 +113,7 @@ export default function App() {
 
   // ---------- Mock ----------
   const mockHook = useMock({ mockPort: settings.mockPort, onToast: showToast, t });
-  const { mock, setMock, reloadMockIfRunning, toggleMock } = mockHook;
+  const { mock, setMock, reloadMockIfRunning, reloadMockApiIfRunning, toggleMock } = mockHook;
 
   // ---------- 环境变量 ----------
   const envHook = useEnvs({
@@ -190,6 +191,8 @@ export default function App() {
   // ---------- 弹窗操作 ----------
   // handleAutoSave 定义在下方，这里通过 ref 让 useModals 拿到最新的保存函数
   const autoSaveRef = useRef<() => Promise<void>>(async () => {});
+  // 窗口长时间隐藏后 WebView 会被销毁：销毁前自动保存；重建后补处理托盘「环境」菜单（先读取最新环境再打开编辑器，避免草稿为空）
+  useHideFlush({ flush: () => autoSaveRef.current(), onOpenEnvEditor: () => void readEnv().then(hydrateEnvs).catch(() => {}).finally(() => setEnvModal(true)) });
   const modals = useModals({
     workspace,
     selectedPath,
@@ -502,12 +505,12 @@ export default function App() {
       await saveApi(selectedPath, api);
       setDirty(false);
       showToast(t("toast.saved"));
-      // Mock 服务运行中：热重载路由，使 mock tab 的最新配置（enabled/body 等）立即生效
-      await reloadMockIfRunning(mock.running);
+      // Mock 服务运行中：只热更新当前接口的路由，使 mock tab 的最新配置（enabled/body 等）立即生效
+      await reloadMockApiIfRunning(mock.running, selectedPath);
     } catch (e) {
       showToast(t("toast.saveFailed", { err: String(e) }));
     }
-  }, [dirty, api, selectedPath, showToast, t, reloadMockIfRunning, mock.running]);
+  }, [dirty, api, selectedPath, showToast, t, reloadMockApiIfRunning, mock.running]);
   autoSaveRef.current = handleAutoSave;
 
   // 选中接口：切换前自动保存当前接口改动，并清空响应

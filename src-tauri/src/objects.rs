@@ -1223,7 +1223,7 @@ pub(crate) fn list_objects(
 }
 
 /// 保存对象存储（整体覆盖写）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_objects(
     state: State<'_, WorkspaceState>,
     store: ObjectStore,
@@ -1273,7 +1273,7 @@ pub(crate) struct GenLogItem {
 
 /// 写入生成的数据文件，并在工作区 .gen_log/<时间戳>_<object-uuid>.json 保存一条生成记录
 /// （含提交的数据与耗时）。
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn gen_data(
     state: State<'_, WorkspaceState>,
     dir: String,
@@ -1325,7 +1325,7 @@ pub(crate) fn gen_data(
 }
 
 /// 读取 .gen_log 下全部生成记录（按时间倒序）。
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_gen_logs(
     state: State<'_, WorkspaceState>,
 ) -> Result<Vec<GenLogItem>, String> {
@@ -1351,7 +1351,7 @@ pub(crate) fn list_gen_logs(
 }
 
 /// 从 JSON 文本生成对象（嵌套 object 提取为独立对象，hash 相同则复用已有对象）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_json_object(
     state: State<'_, WorkspaceState>,
     name: String,
@@ -1363,7 +1363,7 @@ pub(crate) fn import_json_object(
 }
 
 /// 从 SQL CREATE TABLE 建表语句生成对象（每个表一个对象）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_ddl(
     state: State<'_, WorkspaceState>,
     group: String,

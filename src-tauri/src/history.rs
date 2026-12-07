@@ -152,13 +152,38 @@ pub struct HistoryInput {
     pub error: Option<String>,
 }
 
+/// 历史记录保留上限：超过后删除最旧的记录
+pub const HISTORY_MAX_RECORDS: usize = 2000;
+
+/// 从记录文件名 `{unix秒}_{uuid}.json`（重名时为 `{unix秒}_{uuid} (2).json`）解析出秒数
+fn history_file_secs(p: &Path) -> Option<u64> {
+    let stem = p.file_stem()?.to_str()?;
+    let (secs, rest) = stem.split_once('_')?;
+    if rest.is_empty() || secs.is_empty() || !secs.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    secs.parse().ok()
+}
+
+/// 记录文件的排序键：优先取文件名里的秒数；旧文件名格式不规范时退回 mtime（每个文件只取一次）
+fn history_sort_key(p: &Path) -> u64 {
+    history_file_secs(p).unwrap_or_else(|| {
+        p.metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    })
+}
+
 /// 列出 .history 下全部记录文件（跨天，最新在前）
 fn list_history_files(root: &Path) -> Result<Vec<PathBuf>, String> {
     let hist_dir = root.join(HISTORY_DIR);
     if !hist_dir.exists() {
         return Ok(vec![]);
     }
-    let mut files: Vec<PathBuf> = Vec::new();
+    let mut files: Vec<(u64, PathBuf)> = Vec::new();
     for day_entry in fs::read_dir(&hist_dir).map_err(|e| format!("读取历史目录失败: {e}"))? {
         let day_entry = day_entry.map_err(|e| e.to_string())?;
         let day_path = day_entry.path();
@@ -167,18 +192,42 @@ fn list_history_files(root: &Path) -> Result<Vec<PathBuf>, String> {
         }
         for f in fs::read_dir(&day_path).map_err(|e| format!("读取历史目录失败: {e}"))? {
             let f = f.map_err(|e| e.to_string())?;
-            if f.path().extension().map(|e| e == "json").unwrap_or(false) {
-                files.push(f.path());
+            let p = f.path();
+            if p.extension().map(|e| e == "json").unwrap_or(false) {
+                files.push((history_sort_key(&p), p));
             }
         }
     }
-    // 按修改时间倒序（最新在前），同秒时按文件名倒序
-    files.sort_by(|a, b| {
-        let ta = a.metadata().and_then(|m| m.modified()).ok();
-        let tb = b.metadata().and_then(|m| m.modified()).ok();
-        tb.cmp(&ta).then_with(|| b.file_name().cmp(&a.file_name()))
-    });
-    Ok(files)
+    // 按时间（文件名里的秒数）倒序（最新在前），同秒时按文件名倒序
+    files.sort_by(|(ta, a), (tb, b)| tb.cmp(ta).then_with(|| b.file_name().cmp(&a.file_name())));
+    Ok(files.into_iter().map(|(_, p)| p).collect())
+}
+
+/// 超过保留上限时删除最旧的记录，并删除因此变空的日期目录
+pub(crate) fn prune_history(root: &Path, max: usize) -> Result<usize, String> {
+    let files = list_history_files(root)?;
+    if files.len() <= max {
+        return Ok(0);
+    }
+    let mut removed = 0;
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for p in &files[max..] {
+        if fs::remove_file(p).is_ok() {
+            removed += 1;
+        }
+        if let Some(d) = p.parent() {
+            if !dirs.iter().any(|x| x == d) {
+                dirs.push(d.to_path_buf());
+            }
+        }
+    }
+    for d in dirs {
+        let empty = fs::read_dir(&d).map(|mut it| it.next().is_none()).unwrap_or(false);
+        if empty {
+            let _ = fs::remove_dir(&d);
+        }
+    }
+    Ok(removed)
 }
 
 pub(crate) fn save_history_to(root: &Path, input: HistoryInput) -> Result<String, String> {
@@ -208,6 +257,8 @@ pub(crate) fn save_history_to(root: &Path, input: HistoryInput) -> Result<String
     };
     let name = unique_path(&dir, &format!("{secs}_{id}"), ".json");
     write_pretty(&name, &file)?;
+    // 保留上限：清理失败不影响本次保存
+    let _ = prune_history(root, HISTORY_MAX_RECORDS);
     Ok(id)
 }
 
@@ -226,37 +277,72 @@ pub(crate) fn history_records_from(root: &Path, offset: u32, limit: u32) -> Resu
     Ok(out)
 }
 
-pub(crate) fn history_detail_from(root: &Path, id: &str) -> Result<HistoryDetail, String> {
-    let files = list_history_files(root)?;
-    for p in files {
-        let Ok(content) = fs::read_to_string(&p) else {
+/// 按文件名定位记录：文件名形如 `{秒}_{id}.json` / `{秒}_{id} (2).json`，只读取文件名命中的文件
+fn find_history_by_name(root: &Path, id: &str) -> Option<HistoryFile> {
+    // id 为空或含路径字符时不走快速路径（避免匹配到任意文件）
+    if id.is_empty() || id.contains(['/', '\\', '.']) {
+        return None;
+    }
+    let hist_dir = root.join(HISTORY_DIR);
+    let needle = format!("_{id}");
+    for day in fs::read_dir(&hist_dir).ok()?.flatten() {
+        let day_path = day.path();
+        if !day_path.is_dir() {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&day_path) else {
             continue;
         };
-        let Ok(rec) = serde_json::from_str::<HistoryFile>(&content) else {
-            continue;
-        };
-        if rec.id == id {
-            return Ok(HistoryDetail {
-                id: rec.id,
-                time: rec.time,
-                method: rec.method,
-                url: rec.url,
-                api_uuid: rec.api_uuid,
-                api_name: rec.api_name,
-                ok: rec.ok,
-                status: rec.status,
-                status_text: rec.status_text,
-                time_ms: rec.time_ms,
-                size: rec.size,
-                error: rec.error,
-                req_headers: rec.req_headers,
-                req_body: rec.req_body,
-                resp_headers: rec.resp_headers,
-                resp_body: rec.resp_body,
-            });
+        for f in entries.flatten() {
+            let name = f.file_name();
+            let name = name.to_string_lossy();
+            let Some(stem) = name.strip_suffix(".json") else {
+                continue;
+            };
+            if !(stem.ends_with(&needle) || stem.contains(&format!("{needle} ("))) {
+                continue;
+            }
+            if let Some(rec) = fs::read_to_string(f.path())
+                .ok()
+                .and_then(|c| serde_json::from_str::<HistoryFile>(&c).ok())
+            {
+                if rec.id == id {
+                    return Some(rec);
+                }
+            }
         }
     }
-    Err("记录不存在".into())
+    None
+}
+
+pub(crate) fn history_detail_from(root: &Path, id: &str) -> Result<HistoryDetail, String> {
+    // 快速路径：按文件名直接定位；找不到（旧格式文件名等）再全量扫描兜底
+    let found = find_history_by_name(root, id).or_else(|| {
+        list_history_files(root).ok()?.into_iter().find_map(|p| {
+            let content = fs::read_to_string(&p).ok()?;
+            let rec = serde_json::from_str::<HistoryFile>(&content).ok()?;
+            (rec.id == id).then_some(rec)
+        })
+    });
+    let rec = found.ok_or_else(|| "记录不存在".to_string())?;
+    Ok(HistoryDetail {
+        id: rec.id,
+        time: rec.time,
+        method: rec.method,
+        url: rec.url,
+        api_uuid: rec.api_uuid,
+        api_name: rec.api_name,
+        ok: rec.ok,
+        status: rec.status,
+        status_text: rec.status_text,
+        time_ms: rec.time_ms,
+        size: rec.size,
+        error: rec.error,
+        req_headers: rec.req_headers,
+        req_body: rec.req_body,
+        resp_headers: rec.resp_headers,
+        resp_body: rec.resp_body,
+    })
 }
 
 pub(crate) fn history_days_from(root: &Path) -> Result<Vec<HistoryDay>, String> {
@@ -290,42 +376,57 @@ pub(crate) fn history_days_from(root: &Path) -> Result<Vec<HistoryDay>, String> 
     Ok(days)
 }
 
-#[tauri::command]
-pub(crate) fn save_history(state: State<'_, WorkspaceState>, input: HistoryInput) -> Result<String, String> {
-    let root = workspace_root(&state)?;
-    save_history_to(&root, input)
+/// 磁盘 I/O 放到阻塞线程池执行。
+/// 说明：`#[tauri::command(async)]` 修饰同步 fn 时，函数体是在 `async_runtime::spawn` 出的 future 里直接调用的，
+/// 即跑在 tokio 工作线程上（不是 spawn_blocking），重 I/O 会占住工作线程（Mock 服务也在这个运行时上），
+/// 因此这里用 async fn + spawn_blocking。
+async fn run_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("后台任务失败: {e}"))?
 }
 
 #[tauri::command]
-pub(crate) fn history_records(
+pub(crate) async fn save_history(state: State<'_, WorkspaceState>, input: HistoryInput) -> Result<String, String> {
+    let root = workspace_root(&state)?;
+    run_blocking(move || save_history_to(&root, input)).await
+}
+
+#[tauri::command]
+pub(crate) async fn history_records(
     state: State<'_, WorkspaceState>,
     offset: u32,
     limit: u32,
 ) -> Result<Vec<HistoryRecord>, String> {
     let root = workspace_root(&state)?;
-    history_records_from(&root, offset, limit)
+    run_blocking(move || history_records_from(&root, offset, limit)).await
 }
 
 #[tauri::command]
-pub(crate) fn history_detail(state: State<'_, WorkspaceState>, id: String) -> Result<HistoryDetail, String> {
+pub(crate) async fn history_detail(state: State<'_, WorkspaceState>, id: String) -> Result<HistoryDetail, String> {
     let root = workspace_root(&state)?;
-    history_detail_from(&root, &id)
+    run_blocking(move || history_detail_from(&root, &id)).await
 }
 
 #[tauri::command]
-pub(crate) fn history_days(state: State<'_, WorkspaceState>) -> Result<Vec<HistoryDay>, String> {
+pub(crate) async fn history_days(state: State<'_, WorkspaceState>) -> Result<Vec<HistoryDay>, String> {
     let root = workspace_root(&state)?;
-    history_days_from(&root)
+    run_blocking(move || history_days_from(&root)).await
 }
 
 #[tauri::command]
-pub(crate) fn history_clear(state: State<'_, WorkspaceState>) -> Result<(), String> {
+pub(crate) async fn history_clear(state: State<'_, WorkspaceState>) -> Result<(), String> {
     let root = workspace_root(&state)?;
-    let hist_dir = root.join(HISTORY_DIR);
-    if hist_dir.exists() {
-        fs::remove_dir_all(&hist_dir).map_err(|e| format!("清空历史失败: {e}"))?;
-    }
-    Ok(())
+    run_blocking(move || {
+        let hist_dir = root.join(HISTORY_DIR);
+        if hist_dir.exists() {
+            fs::remove_dir_all(&hist_dir).map_err(|e| format!("清空历史失败: {e}"))?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 // ==================== 请求示例 ====================
@@ -470,23 +571,23 @@ pub(crate) fn example_path(root: &Path, uuid: &str, file: &str) -> Result<PathBu
 }
 
 #[tauri::command]
-pub(crate) fn save_example(
+pub(crate) async fn save_example(
     state: State<'_, WorkspaceState>,
     uuid: String,
     name: String,
     data: ExampleFile,
 ) -> Result<String, String> {
     let root = workspace_root(&state)?;
-    save_example_to(&root, &uuid, &name, data)
+    run_blocking(move || save_example_to(&root, &uuid, &name, data)).await
 }
 
 #[tauri::command]
-pub(crate) fn list_examples(
+pub(crate) async fn list_examples(
     state: State<'_, WorkspaceState>,
     uuid: String,
 ) -> Result<Vec<ExampleSummary>, String> {
     let root = workspace_root(&state)?;
-    list_examples_from(&root, &uuid)
+    run_blocking(move || list_examples_from(&root, &uuid)).await
 }
 
 pub(crate) fn read_example_file(root: &Path, uuid: &str, file: &str) -> Result<ExampleFile, String> {
@@ -496,24 +597,27 @@ pub(crate) fn read_example_file(root: &Path, uuid: &str, file: &str) -> Result<E
 }
 
 #[tauri::command]
-pub(crate) fn read_example(
+pub(crate) async fn read_example(
     state: State<'_, WorkspaceState>,
     uuid: String,
     file: String,
 ) -> Result<ExampleFile, String> {
     let root = workspace_root(&state)?;
-    read_example_file(&root, &uuid, &file)
+    run_blocking(move || read_example_file(&root, &uuid, &file)).await
 }
 
 #[tauri::command]
-pub(crate) fn delete_example(
+pub(crate) async fn delete_example(
     state: State<'_, WorkspaceState>,
     uuid: String,
     file: String,
 ) -> Result<(), String> {
     let root = workspace_root(&state)?;
-    let p = example_path(&root, &uuid, &file)?;
-    fs::remove_file(&p).map_err(|e| format!("删除示例失败: {e}"))
+    run_blocking(move || {
+        let p = example_path(&root, &uuid, &file)?;
+        fs::remove_file(&p).map_err(|e| format!("删除示例失败: {e}"))
+    })
+    .await
 }
 
 /// 重命名示例：更新 name 字段；新名称哈希不同时把文件改名
@@ -545,14 +649,14 @@ pub(crate) fn rename_example_to(
 }
 
 #[tauri::command]
-pub(crate) fn rename_example(
+pub(crate) async fn rename_example(
     state: State<'_, WorkspaceState>,
     uuid: String,
     file: String,
     new_name: String,
 ) -> Result<String, String> {
     let root = workspace_root(&state)?;
-    rename_example_to(&root, &uuid, &file, &new_name)
+    run_blocking(move || rename_example_to(&root, &uuid, &file, &new_name)).await
 }
 
 /// 把示例的请求部分转为 .http 文本（VS Code REST Client / JetBrains HTTP Client 兼容）
@@ -576,15 +680,27 @@ fn example_to_http(f: &ExampleFile) -> String {
 }
 
 /// 把所有示例一次性导出为一个 .http 文件：弹系统保存框，默认文件名为「接口名.http」；取消返回 None
-#[tauri::command(async)]
-pub(crate) fn export_examples_http(
+/// 对话框等待期间整段放在阻塞线程池（`(async)` 修饰同步 fn 时会在 tokio 工作线程上阻塞等待对话框）
+#[tauri::command]
+pub(crate) async fn export_examples_http(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
     uuid: String,
     name: String,
 ) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let root = workspace_root(&state)?;
+    run_blocking(move || export_examples_http_blocking(&app, &root, &uuid, &name)).await
+}
+
+fn export_examples_http_blocking(
+    app: &AppHandle,
+    root: &Path,
+    uuid: &str,
+    name: &str,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let root = root.to_path_buf();
+    let (uuid, name) = (uuid.to_string(), name.to_string());
     let mut out = String::new();
     for sum in list_examples_from(&root, &uuid)? {
         let ex = read_example_file(&root, &uuid, &sum.file)?;

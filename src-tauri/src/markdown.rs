@@ -1770,13 +1770,13 @@ fn group_of(path: &str, root: &str) -> String {
 }
 
 /// 将任意 Markdown 文本渲染为 HTML 片段（用于接口描述预览）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn render_markdown(text: String) -> String {
     md_to_html(&text)
 }
 
 /// 渲染接口的 Markdown 文档（含 HTML 预览版）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn render_api_markdown(state: State<'_, WorkspaceState>, path: String) -> Result<MarkdownDoc, String> {
     let root = workspace_root(&state)?;
     crate::resolve_in_workspace(&root, &path)?;
@@ -1807,7 +1807,7 @@ pub(crate) fn group_markdown_doc(root: &Path, path: &str) -> Result<(String, Str
 }
 
 /// 渲染分组（含其下全部子分组/接口）为单个 Markdown 文档
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn render_group_markdown(state: State<'_, WorkspaceState>, path: String) -> Result<MarkdownDoc, String> {
     let root = workspace_root(&state)?;
     let (name, md) = group_markdown_doc(&root, &path)?;

@@ -1,7 +1,8 @@
 //! 请求测试（HTTP 发送），含文件上传/二进制/表单等。
 
 use crate::{HttpRequestData, HttpResult};
-use std::time::Instant;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 
@@ -54,18 +55,32 @@ pub(crate) async fn send_request(app: AppHandle, req: HttpRequestData) -> Result
     send_request_with(req, crate::verify_ssl_enabled(&app)).await
 }
 
+/// 进程内复用的 HTTP Client（校验证书 / 不校验证书各一个），共享连接池与 TLS 会话。
+/// 超时按请求通过 `RequestBuilder::timeout` 设置，不放在 Client 上。
+static CLIENT_VERIFY: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static CLIENT_INSECURE: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn http_client(verify_ssl: bool) -> Result<reqwest::Client, String> {
+    let cell = if verify_ssl { &CLIENT_VERIFY } else { &CLIENT_INSECURE };
+    cell.get_or_init(|| {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .danger_accept_invalid_certs(!verify_ssl)
+            .build()
+            .map_err(|e| format!("创建客户端失败: {e}"))
+    })
+    .clone()
+}
+
 /// 发送 HTTP 请求。verify_ssl=false 时接受无效 / 自签名证书（由设置「校验 HTTPS 证书」控制，默认开启）
 pub(crate) async fn send_request_with(req: HttpRequestData, verify_ssl: bool) -> Result<HttpResult, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_millis(req.timeout_ms.max(1000)))
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .danger_accept_invalid_certs(!verify_ssl)
-        .build()
-        .map_err(|e| format!("创建客户端失败: {e}"))?;
+    let client = http_client(verify_ssl)?;
 
     let method =
         reqwest::Method::from_bytes(req.method.as_bytes()).map_err(|e| format!("非法请求方法: {e}"))?;
-    let mut rb = client.request(method, &req.url);
+    let mut rb = client
+        .request(method, &req.url)
+        .timeout(Duration::from_millis(req.timeout_ms.max(1000)));
 
     for h in req.headers.iter().filter(|h| h.enabled && !h.key.trim().is_empty()) {
         // 先校验请求头：非法名称 / 值在 reqwest 里会归为 builder 错误，被误报成「URL 格式不正确」

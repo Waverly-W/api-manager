@@ -3357,3 +3357,75 @@ fn test_empty_import_cleans_up_folder() {
     assert!(dirs.is_empty(), "残留目录: {:?}", dirs.iter().map(|d| d.path()).collect::<Vec<_>>());
     let _ = fs::remove_dir_all(&root);
 }
+
+/// 直接写一条历史记录文件（可指定日期目录与文件名，模拟不同时间 / 旧格式文件名）
+fn write_history_file(root: &Path, day: &str, file: &str, id: &str, time: u64) {
+    let dir = root.join(HISTORY_DIR).join(day);
+    fs::create_dir_all(&dir).unwrap();
+    let rec = serde_json::json!({
+        "id": id, "time": time, "method": "GET", "url": format!("http://x/{id}"),
+        "ok": true, "status": 200, "respBody": format!("body-{id}")
+    });
+    fs::write(dir.join(file), rec.to_string()).unwrap();
+}
+
+#[test]
+fn test_history_sorted_by_file_name_secs() {
+    let root = std::env::temp_dir().join(format!("history-sort-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    // 写入顺序与时间顺序相反：排序只看文件名里的秒数，不看 mtime
+    write_history_file(&root, "2026-01-02", "2000_id-c.json", "id-c", 2000);
+    write_history_file(&root, "2026-01-02", "2000_id-b.json", "id-b", 2000);
+    write_history_file(&root, "2026-01-01", "1000_id-a.json", "id-a", 1000);
+    write_history_file(&root, "2026-01-03", "3000_id-d (2).json", "id-d", 3000);
+    let ids: Vec<String> = history_records_from(&root, 0, 100).unwrap().into_iter().map(|r| r.id).collect();
+    // 同一秒内按文件名倒序
+    assert_eq!(ids, vec!["id-d", "id-c", "id-b", "id-a"]);
+    // 旧格式文件名退回 mtime（刚写入，mtime 为当前时间 → 最新）
+    write_history_file(&root, "2026-01-01", "legacy.json", "id-legacy", 1);
+    let ids: Vec<String> = history_records_from(&root, 0, 100).unwrap().into_iter().map(|r| r.id).collect();
+    assert_eq!(ids[0], "id-legacy");
+    assert_eq!(ids.len(), 5);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_history_detail_lookup_by_name_and_fallback() {
+    let root = std::env::temp_dir().join(format!("history-detail-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    write_history_file(&root, "2026-01-01", "1000_id-a.json", "id-a", 1000);
+    write_history_file(&root, "2026-01-01", "1000_id-a (2).json", "id-a2", 1000);
+    write_history_file(&root, "2026-01-02", "1001_id-b (2).json", "id-b", 1001);
+    // 文件名不含 id 的旧记录：走全量扫描兜底
+    write_history_file(&root, "2026-01-02", "legacy.json", "id-legacy", 5);
+    assert_eq!(history_detail_from(&root, "id-a").unwrap().resp_body, "body-id-a");
+    assert_eq!(history_detail_from(&root, "id-a2").unwrap().resp_body, "body-id-a2");
+    assert_eq!(history_detail_from(&root, "id-b").unwrap().resp_body, "body-id-b");
+    assert_eq!(history_detail_from(&root, "id-legacy").unwrap().resp_body, "body-id-legacy");
+    assert!(history_detail_from(&root, "nope").is_err());
+    assert!(history_detail_from(&root, "../x").is_err());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_history_prune_keeps_newest() {
+    let root = std::env::temp_dir().join(format!("history-prune-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    write_history_file(&root, "2026-01-01", "1000_id-1.json", "id-1", 1000);
+    write_history_file(&root, "2026-01-01", "1001_id-2.json", "id-2", 1001);
+    write_history_file(&root, "2026-01-02", "2000_id-3.json", "id-3", 2000);
+    write_history_file(&root, "2026-01-02", "2001_id-4.json", "id-4", 2001);
+    write_history_file(&root, "2026-01-03", "3000_id-5.json", "id-5", 3000);
+    // 未超上限：不删
+    assert_eq!(prune_history(&root, 5).unwrap(), 0);
+    // 超上限：删最旧的 2 条，变空的日期目录一并删除
+    assert_eq!(prune_history(&root, 3).unwrap(), 2);
+    let ids: Vec<String> = history_records_from(&root, 0, 100).unwrap().into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, vec!["id-5", "id-4", "id-3"]);
+    assert!(!root.join(HISTORY_DIR).join("2026-01-01").exists());
+    let days: Vec<String> = history_days_from(&root).unwrap().into_iter().map(|d| d.day).collect();
+    assert_eq!(days, vec!["2026-01-03", "2026-01-02"]);
+    // 保存时自动按 HISTORY_MAX_RECORDS 清理（这里上限远大于记录数，不会误删）
+    assert!(HISTORY_MAX_RECORDS >= 1000);
+    let _ = fs::remove_dir_all(&root);
+}

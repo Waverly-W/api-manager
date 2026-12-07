@@ -37,3 +37,10 @@ encoding_rs = "0.8"
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
 boa_engine = "0.19"
+
+# 发布构建以运行性能为主：全程序 LTO + 单代码生成单元，opt-level 保持默认 3；
+# 不使用 panic = "abort"：prescript 的 js-runner 线程、tokio 任务都依赖 panic 不扩散到整个进程。
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

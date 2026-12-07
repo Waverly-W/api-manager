@@ -502,6 +502,11 @@ export function mockReload(): Promise<MockStatus> {
   return invoke<MockStatus>("mock_reload");
 }
 
+/** 单接口热更新：只重新解析 path 这一个接口文件并替换对应 Mock 路由（Mock 未运行时直接返回当前状态） */
+export function mockReloadApi(path: string): Promise<MockStatus> {
+  return invoke<MockStatus>("mock_reload_api", { path });
+}
+
 export function listCustomMocks(): Promise<CustomMock[]> {
   return invoke<CustomMock[]>("list_custom_mocks");
 }

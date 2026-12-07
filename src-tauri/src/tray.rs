@@ -4,17 +4,212 @@ use crate::mock;
 use crate::update::{fetch_latest_release, UpdateInfo, RELEASES_PAGE};
 use crate::{load_settings, read_env_file, read_info_file, save_config_language, MockRunState,
             TrayState, WorkspaceState};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
+// ---------------- 主窗口生命周期：隐藏一段时间后销毁 WebView，再次显示时重建 ----------------
 
-fn show_main_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+/// 主窗口 label（tauri.conf.json 中 windows[0] 未写 label，默认即 "main"）
+pub const MAIN_WINDOW_LABEL: &str = "main";
+/// 窗口隐藏到托盘后，超过该时长仍未重新显示则销毁 WebView 以释放内存
+pub const HIDDEN_DESTROY_AFTER: Duration = Duration::from_secs(10 * 60);
+/// 销毁前等待前端保存未保存改动的最长时间，超时照常销毁
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
+/// 销毁前通知前端保存的事件名
+const FLUSH_EVENT: &str = "app://flush-before-destroy";
+/// 需要在前端挂载后补发的托盘事件：打开环境变量编辑器
+const PENDING_OPEN_ENV: &str = "open-env-editor";
+
+/// 主窗口生命周期状态（不依赖窗口本身，窗口销毁后仍有效）
+#[derive(Default)]
+pub struct WindowLifecycle {
+    /// 代际计数：每次隐藏/显示都 +1，计时器到期时代际不一致说明期间被显示过（或又隐藏过），直接放弃
+    generation: AtomicU64,
+    /// 正在等待前端 flush 确认的 (代际, 通知通道)
+    flush_waiter: Mutex<Option<(u64, tokio::sync::oneshot::Sender<bool>)>>,
+    /// 已调用 destroy、尚未收到 Destroyed 事件（此期间 label 仍被占用，不能立即重建）
+    destroying: AtomicBool,
+    /// 销毁过程中有人请求显示窗口：收到 Destroyed 后立即重建
+    show_after_destroy: AtomicBool,
+    /// 当前窗口的前端是否已挂载（已调用 take_pending_tray_events）；未挂载时托盘事件需暂存
+    frontend_ready: AtomicBool,
+    /// 暂存的待前端处理事件（窗口重建/前端未加载完时，emit 会丢失）
+    pending_events: Mutex<Vec<String>>,
+}
+
+fn lifecycle(app: &AppHandle) -> tauri::State<'_, WindowLifecycle> {
+    app.state::<WindowLifecycle>()
+}
+
+/// 按 tauri.conf.json 中的主窗口配置重新创建窗口（初始 url 为 loading.html，加载动画后跳转 index.html）
+fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    let windows = &app.config().app.windows;
+    let cfg = windows
+        .iter()
+        .find(|w| w.label == MAIN_WINDOW_LABEL)
+        .or_else(|| windows.first())
+        .ok_or_else(|| tauri::Error::WindowNotFound)?
+        .clone();
+    lifecycle(app).frontend_ready.store(false, Ordering::SeqCst);
+    tauri::WebviewWindowBuilder::from_config(app, &cfg)?.build()
+}
+
+fn focus_window(w: &tauri::WebviewWindow) {
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+}
+
+/// 显示主窗口（托盘菜单「显示窗口」、托盘图标点击、macOS Dock 图标 Reopen、环境变量菜单等统一入口）。
+/// 窗口已被销毁时按配置重建；正在销毁中则等 Destroyed 事件后重建。需在主线程调用（托盘/菜单/RunEvent 回调均在主线程）。
+pub fn show_main_window(app: &AppHandle) {
+    let lc = lifecycle(app);
+    // 任何显示都会让之前的隐藏计时器失效
+    lc.generation.fetch_add(1, Ordering::SeqCst);
+    if lc.destroying.load(Ordering::SeqCst) {
+        if app.get_webview_window(MAIN_WINDOW_LABEL).is_some() {
+            // label 仍被占用：等 Destroyed 事件后重建
+            lc.show_after_destroy.store(true, Ordering::SeqCst);
+            // 兜底：1 秒内仍未收到 Destroyed（理论上不会发生），清掉标记再试一次
+            let app2 = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if lifecycle(&app2).show_after_destroy.swap(false, Ordering::SeqCst) {
+                    lifecycle(&app2).destroying.store(false, Ordering::SeqCst);
+                    let app3 = app2.clone();
+                    let _ = app2.run_on_main_thread(move || show_main_window(&app3));
+                }
+            });
+            return;
+        }
+        lc.destroying.store(false, Ordering::SeqCst);
     }
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        focus_window(&w);
+        return;
+    }
+    match create_main_window(app) {
+        Ok(w) => focus_window(&w),
+        Err(e) => eprintln!("[window] 重建主窗口失败: {e}"),
+    }
+}
+
+/// 显示主窗口并让前端处理某个事件；前端未就绪（窗口新建/加载中）时先暂存，由前端挂载后通过 take_pending_tray_events 取走
+fn show_main_window_and_emit(app: &AppHandle, event: &str) {
+    show_main_window(app);
+    let lc = lifecycle(app);
+    let ready = lc.frontend_ready.load(Ordering::SeqCst)
+        && !lc.destroying.load(Ordering::SeqCst)
+        && app.get_webview_window(MAIN_WINDOW_LABEL).is_some();
+    if ready {
+        let _ = app.emit(event, ());
+    } else {
+        let mut pending = lc.pending_events.lock().unwrap_or_else(|e| e.into_inner());
+        if !pending.iter().any(|e| e == event) {
+            pending.push(event.to_string());
+        }
+    }
+}
+
+/// 窗口被隐藏到托盘时调用：开始计时，到期仍隐藏则 flush 前端后销毁 WebView
+pub fn on_main_window_hidden(app: &AppHandle) {
+    let gen = lifecycle(app).generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(HIDDEN_DESTROY_AFTER).await;
+        let still_hidden = |app: &AppHandle| {
+            lifecycle(app).generation.load(Ordering::SeqCst) == gen
+                && app
+                    .get_webview_window(MAIN_WINDOW_LABEL)
+                    .map(|w| !w.is_visible().unwrap_or(true))
+                    .unwrap_or(false)
+        };
+        if !still_hidden(&app) {
+            return;
+        }
+        // a. 通知前端保存未保存的改动，等待确认（最多 FLUSH_TIMEOUT）
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        *lifecycle(&app)
+            .flush_waiter
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some((gen, tx));
+        let emitted = app
+            .emit_to(MAIN_WINDOW_LABEL, FLUSH_EVENT, gen)
+            .is_ok();
+        // keep = true：前端还有无法自动保存的编辑（打开的弹窗、对象管理未保存草稿），本轮不销毁、重新计时
+        let keep = if emitted {
+            matches!(tokio::time::timeout(FLUSH_TIMEOUT, rx).await, Ok(Ok(true)))
+        } else {
+            false
+        };
+        lifecycle(&app)
+            .flush_waiter
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if keep {
+            if still_hidden(&app) {
+                on_main_window_hidden(&app);
+            }
+            return;
+        }
+        // b. 在主线程上做最终检查并销毁，与 show_main_window（也在主线程）串行，避免「刚显示就被销毁」
+        let app2 = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let lc = lifecycle(&app2);
+            if lc.generation.load(Ordering::SeqCst) != gen {
+                return; // flush 期间被重新显示过
+            }
+            let Some(w) = app2.get_webview_window(MAIN_WINDOW_LABEL) else {
+                return;
+            };
+            if w.is_visible().unwrap_or(true) {
+                return;
+            }
+            lc.destroying.store(true, Ordering::SeqCst);
+            lc.frontend_ready.store(false, Ordering::SeqCst);
+            if let Err(e) = w.destroy() {
+                eprintln!("[window] 销毁主窗口失败: {e}");
+                lc.destroying.store(false, Ordering::SeqCst);
+            }
+        });
+    });
+}
+
+/// 主窗口 Destroyed 事件：清除销毁中标记；销毁期间有显示请求则立即重建
+pub fn on_main_window_destroyed(app: &AppHandle) {
+    let lc = lifecycle(app);
+    lc.destroying.store(false, Ordering::SeqCst);
+    lc.frontend_ready.store(false, Ordering::SeqCst);
+    if lc.show_after_destroy.swap(false, Ordering::SeqCst) {
+        let app2 = app.clone();
+        // 放到下一轮事件循环再建，避免在窗口销毁回调中重入创建同名窗口
+        let _ = app.run_on_main_thread(move || show_main_window(&app2));
+    }
+}
+
+/// 前端完成销毁前保存后的确认（token 为 flush 事件携带的代际）。
+/// keep = true 表示前端仍有无法自动保存的编辑，本轮放弃销毁
+#[tauri::command]
+pub(crate) fn flush_done(app: AppHandle, token: u64, keep: Option<bool>) {
+    let lc = lifecycle(&app);
+    let mut guard = lc.flush_waiter.lock().unwrap_or_else(|e| e.into_inner());
+    if matches!(guard.as_ref(), Some((g, _)) if *g == token) {
+        if let Some((_, tx)) = guard.take() {
+            let _ = tx.send(keep.unwrap_or(false));
+        }
+    }
+}
+
+/// 前端（index.html 的 App）挂载后调用：标记前端就绪，并取走窗口重建期间暂存的托盘事件
+#[tauri::command]
+pub(crate) fn take_pending_tray_events(app: AppHandle) -> Vec<String> {
+    let lc = lifecycle(&app);
+    lc.frontend_ready.store(true, Ordering::SeqCst);
+    let taken = std::mem::take(&mut *lc.pending_events.lock().unwrap_or_else(|e| e.into_inner()));
+    taken
 }
 
 /// 当前激活环境名（从工作区 __envs.json 读取）
@@ -435,9 +630,8 @@ pub(crate) fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main_window(app),
             "edit_env" => {
-                // 显示窗口并通知前端打开环境变量编辑器
-                show_main_window(app);
-                let _ = app.emit("open-env-editor", ());
+                // 显示窗口（必要时重建）并通知前端打开环境变量编辑器；前端未就绪时暂存
+                show_main_window_and_emit(app, PENDING_OPEN_ENV);
             }
             "toggle_mock" => tray_toggle_mock(app),
             "check_update" => {

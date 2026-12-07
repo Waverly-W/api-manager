@@ -34,6 +34,10 @@ pub struct MockRoute {
     pub headers: Vec<(String, String)>,
     pub delay_ms: u64,
     pub body: String,
+    /// 来源接口文件路径（scan 时填入；单接口热更新按此定位要替换的路由）
+    pub source: PathBuf,
+    /// 来源接口 uuid（来源路径对不上时的兜底匹配）
+    pub uuid: String,
 }
 
 #[derive(Clone)]
@@ -41,8 +45,8 @@ pub struct MockServerState {
     pub routes: Arc<RwLock<Vec<MockRoute>>>,
     /// 全局环境变量（来自工作区 __envs.json 的激活环境）
     pub envs: Arc<RwLock<HashMap<String, String>>>,
-    /// 工作区根目录（读取 .mock 自定义占位符；切换工作区后由 reload_mock 更新）
-    pub root: Arc<RwLock<PathBuf>>,
+    /// 自定义占位符缓存（start / reload / 保存或删除占位符时刷新，请求处理时不再读盘）
+    pub customs: Arc<RwLock<Vec<CustomMock>>>,
 }
 
 fn parse_route(api: &ApiFile) -> Option<MockRoute> {
@@ -99,6 +103,8 @@ fn parse_route(api: &ApiFile) -> Option<MockRoute> {
         headers,
         delay_ms: api.mock.delay,
         body: api.mock.body.clone(),
+        source: PathBuf::new(),
+        uuid: api.uuid.trim().to_string(),
     })
 }
 
@@ -124,13 +130,77 @@ fn scan_dir(dir: &Path, routes: &mut Vec<MockRoute>) {
             {
                 if let Ok(content) = fs::read_to_string(&path) {
                     if let Ok(api) = serde_json::from_str::<ApiFile>(&content) {
-                        if let Some(route) = parse_route(&api) {
+                        if let Some(mut route) = parse_route(&api) {
+                            route.source = path.clone();
                             routes.push(route);
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/// 单个接口文件是否会被 scan_workspace 收录（与 scan_dir 的跳过规则一致：
+/// 工作区内、路径各段不以 `.` 开头、.json 且不是目录信息文件）
+fn scannable_api_file(root: &Path, file: &Path) -> bool {
+    let Ok(rel) = file.strip_prefix(root) else {
+        return false;
+    };
+    if rel
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+    {
+        return false;
+    }
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    file.extension().map(|e| e == "json").unwrap_or(false) && name != INFO_FILE
+}
+
+/// 重新解析单个接口文件：返回 (接口 uuid, 路由)。
+/// 文件不存在 / 解析失败 / 不会被扫描收录时 uuid 为空、路由为 None；Mock 未启用时路由为 None。
+pub fn load_api_route(root: &Path, file: &Path) -> (String, Option<MockRoute>) {
+    if !scannable_api_file(root, file) {
+        return (String::new(), None);
+    }
+    let Some(api) = fs::read_to_string(file)
+        .ok()
+        .and_then(|c| serde_json::from_str::<ApiFile>(&c).ok())
+    else {
+        return (String::new(), None);
+    };
+    let uuid = api.uuid.trim().to_string();
+    let route = parse_route(&api).map(|mut r| {
+        r.source = file.to_path_buf();
+        r
+    });
+    (uuid, route)
+}
+
+/// 用单个接口的最新解析结果更新路由表：
+/// 先按来源路径匹配，找不到再按 uuid 兜底；命中则原位替换（保持匹配优先级不变）或删除，
+/// 未命中且有新路由则追加到末尾（scan 依赖 read_dir 顺序本身无序，追加末尾不改变已有路由的相对优先级）。
+pub fn apply_api_route(routes: &mut Vec<MockRoute>, source: &Path, uuid: &str, route: Option<MockRoute>) {
+    let idx = routes
+        .iter()
+        .position(|r| r.source.as_path() == source)
+        .or_else(|| {
+            if uuid.is_empty() {
+                None
+            } else {
+                routes.iter().position(|r| r.uuid == uuid)
+            }
+        });
+    match (idx, route) {
+        (Some(i), Some(r)) => routes[i] = r,
+        (Some(i), None) => {
+            routes.remove(i);
+        }
+        (None, Some(r)) => routes.push(r),
+        (None, None) => {}
     }
 }
 
@@ -294,14 +364,26 @@ pub async fn start_mock(app: &AppHandle, port: u16) -> Result<MockStatus, String
             .ok_or_else(|| "尚未选择工作目录".to_string())?
     };
 
-    let routes = scan_workspace(&root);
+    // 扫描工作区 / 读环境变量 / 读占位符都是磁盘 I/O，放到阻塞线程池，避免占住异步运行时
+    let (routes, env_map, custom_list, root) = {
+        let root = root.clone();
+        tokio::task::spawn_blocking(move || {
+            let routes = scan_workspace(&root);
+            let envs = crate::read_env_map(&root);
+            let customs = list_custom_mocks_impl(&root);
+            (routes, envs, customs, root)
+        })
+        .await
+        .map_err(|e| format!("扫描工作区失败: {e}"))?
+    };
     let routes_arc = Arc::new(RwLock::new(routes));
-    let envs = Arc::new(RwLock::new(crate::read_env_map(&root)));
+    let envs = Arc::new(RwLock::new(env_map));
+    let customs_arc = Arc::new(RwLock::new(custom_list));
     let root_arc = Arc::new(RwLock::new(root));
     let server_state = MockServerState {
         routes: routes_arc.clone(),
         envs: envs.clone(),
-        root: root_arc.clone(),
+        customs: customs_arc.clone(),
     };
 
     let router: Router<MockServerState> = Router::new()
@@ -341,6 +423,7 @@ pub async fn start_mock(app: &AppHandle, port: u16) -> Result<MockStatus, String
     *run_state.routes.lock().unwrap() = Some(routes_arc);
     *run_state.envs.lock().unwrap() = Some(envs);
     *run_state.root.lock().unwrap() = Some(root_arc);
+    *run_state.customs.lock().unwrap() = Some(customs_arc);
     *run_state.abort.lock().unwrap() = Some(handle.abort_handle());
 
     Ok(status(app))
@@ -357,6 +440,7 @@ pub fn stop_mock(app: &AppHandle) {
     *run_state.route_count.lock().unwrap() = 0;
     *run_state.routes.lock().unwrap() = None;
     *run_state.envs.lock().unwrap() = None;
+    *run_state.customs.lock().unwrap() = None;
 }
 
 pub fn status(app: &AppHandle) -> MockStatus {
@@ -373,23 +457,36 @@ pub fn status(app: &AppHandle) -> MockStatus {
     }
 }
 
+fn current_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let state = app.state::<crate::WorkspaceState>();
+    let guard = state
+        .root
+        .lock()
+        .map_err(|_| "状态锁错误".to_string())?;
+    guard
+        .clone()
+        .ok_or_else(|| "尚未选择工作目录".to_string())
+}
+
+/// Mock 运行中时，从磁盘重新读取 .mock 自定义占位符并替换缓存（未运行时不做任何事）
+pub fn refresh_custom_mocks_cache(app: &AppHandle, root: &Path) {
+    let run_state = app.state::<MockRunState>();
+    let opt = run_state.customs.lock().unwrap().clone();
+    if let Some(customs_arc) = opt {
+        let list = list_custom_mocks_impl(root);
+        *customs_arc.write().unwrap_or_else(|e| e.into_inner()) = list;
+    }
+}
+
 pub fn reload_mock(app: &AppHandle) -> Result<(), String> {
     let run_state = app.state::<MockRunState>();
     if !*run_state.running.lock().unwrap() {
         return Ok(());
     }
-    let root = {
-        let state = app.state::<crate::WorkspaceState>();
-        let guard = state
-            .root
-            .lock()
-            .map_err(|_| "状态锁错误".to_string())?;
-        guard
-            .clone()
-            .ok_or_else(|| "尚未选择工作目录".to_string())?
-    };
+    let root = current_root(app)?;
     let routes = scan_workspace(&root);
     let envs = crate::read_env_map(&root);
+    refresh_custom_mocks_cache(app, &root);
     let count = {
         let opt = run_state.routes.lock().unwrap().clone();
         match opt {
@@ -407,6 +504,29 @@ pub fn reload_mock(app: &AppHandle) -> Result<(), String> {
     if let Some(root_arc) = run_state.root.lock().unwrap().clone() {
         *root_arc.write().unwrap() = root;
     }
+    *run_state.route_count.lock().unwrap() = count;
+    Ok(())
+}
+
+/// 单接口热更新：只重新解析 path 对应的接口文件，原位替换 / 删除 / 追加对应路由。
+/// Mock 未运行时直接返回。
+pub fn reload_mock_api(app: &AppHandle, path: &str) -> Result<(), String> {
+    let run_state = app.state::<MockRunState>();
+    if !*run_state.running.lock().unwrap() {
+        return Ok(());
+    }
+    let root = current_root(app)?;
+    let file = crate::resolve_in_workspace(&root, path)?;
+    let (uuid, route) = load_api_route(&root, &file);
+    let opt = run_state.routes.lock().unwrap().clone();
+    let count = match opt {
+        Some(routes_arc) => {
+            let mut guard = routes_arc.write().unwrap_or_else(|e| e.into_inner());
+            apply_api_route(&mut guard, &file, &uuid, route);
+            guard.len()
+        }
+        None => 0,
+    };
     *run_state.route_count.lock().unwrap() = count;
     Ok(())
 }
@@ -608,12 +728,9 @@ async fn mock_handler(
     body = body.replace("{{path}}", &path);
 
     // mock.js 占位符 + 自定义占位符渲染（响应体支持 @cname / @integer(1,100) / "list|1-5": […] 等语法）
-    // 读取 .mock 目录与渲染（可能执行自定义占位符 JS）都放到阻塞线程池，避免占住异步运行时
-    let root = state.root.read().unwrap_or_else(|e| e.into_inner()).clone();
-    body = tokio::task::spawn_blocking(move || {
-        let customs = list_custom_mocks_impl(&root);
-        render_mock_body(&body, &customs)
-    })
+    // 自定义占位符取自内存缓存（不再每个请求读 .mock 目录）；渲染可能执行 JS，放到阻塞线程池
+    let customs = state.customs.read().unwrap_or_else(|e| e.into_inner()).clone();
+    body = tokio::task::spawn_blocking(move || render_mock_body(&body, &customs))
         .await
         .unwrap_or_default();
 
@@ -668,35 +785,67 @@ pub(crate) async fn mock_status(app: AppHandle) -> Result<MockStatus, String> {
     Ok(status(&app))
 }
 
+/// 在阻塞线程池执行磁盘 I/O，避免占住 tokio 工作线程（Mock 服务与其他 async 命令共用该运行时）
+async fn run_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("后台任务失败: {e}"))?
+}
+
 #[tauri::command]
 pub(crate) async fn mock_reload(app: AppHandle) -> Result<MockStatus, String> {
-    reload_mock(&app)?;
+    let a = app.clone();
+    run_blocking(move || reload_mock(&a)).await?;
     Ok(status(&app))
 }
 
-
+/// 单接口热更新（自动保存后调用）：只重新解析 path 这一个接口文件；Mock 未运行时直接返回当前状态
 #[tauri::command]
-pub(crate) fn list_custom_mocks(
-    state: State<'_, WorkspaceState>,
-) -> Result<Vec<CustomMock>, String> {
-    let root = workspace_root(&state)?;
-    Ok(list_custom_mocks_impl(&root))
+pub(crate) async fn mock_reload_api(app: AppHandle, path: String) -> Result<MockStatus, String> {
+    let a = app.clone();
+    run_blocking(move || reload_mock_api(&a, &path)).await?;
+    Ok(status(&app))
 }
 
 #[tauri::command]
-pub(crate) fn save_custom_mock(
+pub(crate) async fn list_custom_mocks(
+    state: State<'_, WorkspaceState>,
+) -> Result<Vec<CustomMock>, String> {
+    let root = workspace_root(&state)?;
+    run_blocking(move || Ok(list_custom_mocks_impl(&root))).await
+}
+
+#[tauri::command]
+pub(crate) async fn save_custom_mock(
+    app: AppHandle,
     state: State<'_, WorkspaceState>,
     input: CustomMock,
     old_name: Option<String>,
 ) -> Result<(), String> {
     let root = workspace_root(&state)?;
-    save_custom_mock_impl(&root, &input, old_name.as_deref())
+    run_blocking(move || {
+        save_custom_mock_impl(&root, &input, old_name.as_deref())?;
+        refresh_custom_mocks_cache(&app, &root);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn delete_custom_mock(state: State<'_, WorkspaceState>, name: String) -> Result<(), String> {
+pub(crate) async fn delete_custom_mock(
+    app: AppHandle,
+    state: State<'_, WorkspaceState>,
+    name: String,
+) -> Result<(), String> {
     let root = workspace_root(&state)?;
-    delete_custom_mock_impl(&root, &name)
+    run_blocking(move || {
+        delete_custom_mock_impl(&root, &name)?;
+        refresh_custom_mocks_cache(&app, &root);
+        Ok(())
+    })
+    .await
 }
 
 // ==================== mock.js 响应体渲染（Mock 服务返回时生效） ====================
@@ -1124,32 +1273,69 @@ fn builtin_mock_value(name: &str, args: &str) -> Option<String> {
     Some(s)
 }
 
-/// 执行自定义占位符 JS 代码：代码为 (ctx) => 返回值 的函数（boa 纯 Rust JS 引擎）。
-/// 完整支持 ctx.randInt / ctx.pick / ctx.random / ctx.pad / ctx.seq；失败返回 None（保留原样）。
-fn run_custom_mock_code(code: &str) -> Option<String> {
-    let code = code.to_string();
-    // 独立线程 + 超时：自定义占位符死循环时不会永久占住 Mock 服务的工作线程
-    crate::prescript::run_js_with_timeout(std::time::Duration::from_secs(2), move || {
-        run_custom_mock_code_inner(&code)
-    })
-    .flatten()
+/// 一次渲染的整体超时：自定义占位符死循环时不会永久占住 Mock 服务的工作线程
+const CUSTOM_MOCK_RENDER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// ctx 工具对象：一次渲染内共享（ctx.seq 在同一响应内递增，保证同一响应中生成的序号不重复）
+const CUSTOM_MOCK_CTX_JS: &str = "var ctx = { randInt: (a, b) => a + Math.floor(Math.random() * (b - a + 1)), pick: (arr) => arr[Math.floor(Math.random() * arr.length)], random: Math.random, pad: (n) => String(n).padStart(2, '0'), seq: (() => { let i = 0; return () => Date.now().toString(36) + (i++).toString(36); })() };";
+
+/// 一次响应体渲染的上下文：持有自定义占位符列表，以及按需懒创建、本次渲染内复用的 JS 引擎（boa）。
+/// 每段自定义代码只编译一次（eval 成函数后缓存），之后每遇到一次占位符只做一次函数调用。
+struct MockRenderer<'a> {
+    customs: &'a [CustomMock],
+    /// None：尚未创建；Some(None)：创建失败（之后不再尝试）
+    js: Option<Option<boa_engine::Context>>,
+    /// 占位符名 -> 编译后的包装函数（None 表示编译失败，占位符保留原样）
+    compiled: HashMap<String, Option<boa_engine::JsObject>>,
 }
 
-fn run_custom_mock_code_inner(code: &str) -> Option<String> {
-    let mut ctx = crate::prescript::limited_js_context();
-    let src = format!(
-        "const ctx = {{ randInt: (a, b) => a + Math.floor(Math.random() * (b - a + 1)), pick: (arr) => arr[Math.floor(Math.random() * arr.length)], random: Math.random, pad: (n) => String(n).padStart(2, '0'), seq: (() => {{ let i = 0; return () => Date.now().toString(36) + (i++).toString(36); }})() }}; (() => {{ const v = ({0})(ctx); if (typeof v === 'string') return v; if (v === undefined || v === null) return ''; return JSON.stringify(v); }})()",
-        code
-    );
-    let v = ctx
-        .eval(boa_engine::Source::from_bytes(src.as_bytes()))
-        .ok()?;
-    let s = v.to_string(&mut ctx).ok()?;
-    Some(s.to_std_string_escaped())
+impl<'a> MockRenderer<'a> {
+    fn new(customs: &'a [CustomMock]) -> Self {
+        Self { customs, js: None, compiled: HashMap::new() }
+    }
+
+    /// 已启用且有代码的自定义占位符
+    fn find_custom(&self, name: &str) -> Option<&'a CustomMock> {
+        self.customs
+            .iter()
+            .find(|c| c.enabled && c.name == name && !c.code.trim().is_empty())
+    }
+
+    fn context(&mut self) -> Option<&mut boa_engine::Context> {
+        if self.js.is_none() {
+            let mut ctx = crate::prescript::limited_js_context();
+            let ok = ctx
+                .eval(boa_engine::Source::from_bytes(CUSTOM_MOCK_CTX_JS.as_bytes()))
+                .is_ok();
+            self.js = Some(if ok { Some(ctx) } else { None });
+        }
+        self.js.as_mut().and_then(|o| o.as_mut())
+    }
+
+    /// 执行自定义占位符：代码为 (ctx) => 返回值 的函数；失败返回 None（保留原样）
+    fn run_custom(&mut self, cus: &CustomMock) -> Option<String> {
+        if !self.compiled.contains_key(&cus.name) {
+            let src = format!(
+                "(function () {{ const __f = ({0}); return function () {{ const v = __f(ctx); if (typeof v === 'string') return v; if (v === undefined || v === null) return ''; return JSON.stringify(v); }}; }})()",
+                cus.code
+            );
+            let func = self.context().and_then(|ctx| {
+                ctx.eval(boa_engine::Source::from_bytes(src.as_bytes()))
+                    .ok()
+                    .and_then(|v| v.as_callable().cloned())
+            });
+            self.compiled.insert(cus.name.clone(), func);
+        }
+        let func = self.compiled.get(&cus.name).cloned().flatten()?;
+        let ctx = self.context()?;
+        let v = func.call(&boa_engine::JsValue::undefined(), &[], ctx).ok()?;
+        let s = v.to_string(ctx).ok()?;
+        Some(s.to_std_string_escaped())
+    }
 }
 
 /// 字符串值：替换其中的 @占位符（未命中内置 / 未启用自定义的保留原样）
-fn render_mock_string(s: &str, customs: &[CustomMock]) -> String {
+fn render_mock_string(s: &str, r: &mut MockRenderer) -> String {
     let chars: Vec<(usize, char)> = s.char_indices().collect();
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
@@ -1192,11 +1378,8 @@ fn render_mock_string(s: &str, customs: &[CustomMock]) -> String {
         let whole = &s[whole_start..whole_end];
         if let Some(v) = builtin_mock_value(&name, args) {
             out.push_str(&v);
-        } else if let Some(cus) = customs
-            .iter()
-            .find(|c| c.enabled && c.name == name && !c.code.trim().is_empty())
-        {
-            if let Some(v) = run_custom_mock_code(&cus.code) {
+        } else if let Some(cus) = r.find_custom(&name) {
+            if let Some(v) = r.run_custom(cus) {
                 out.push_str(&v);
             } else {
                 out.push_str(whole);
@@ -1230,10 +1413,10 @@ fn parse_mock_range(rule: &str) -> Option<(i64, i64, i32)> {
 }
 
 /// 按键规则渲染单个字段值
-fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock]) -> serde_json::Value {
+fn render_mock_rule(rule: &str, val: &serde_json::Value, r: &mut MockRenderer) -> serde_json::Value {
     use serde_json::Value;
     if rule.is_empty() {
-        return render_mock_value(val, customs);
+        return render_mock_value(val, r);
     }
     match val {
         Value::Array(arr) => {
@@ -1241,7 +1424,7 @@ fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock])
                 if arr.is_empty() {
                     return Value::Array(vec![]);
                 }
-                return render_mock_value(&mock_pick(arr), customs);
+                return render_mock_value(&mock_pick(arr), r);
             }
             let n = parse_mock_range(rule)
                 .map(|(a, b, _)| mock_count(mock_rand_range(a, b)))
@@ -1253,22 +1436,22 @@ fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock])
                 // mock.js 语义：生成 n 个元素，每个从模板数组随机选取（可重复）并渲染
                 let mut out = Vec::with_capacity(n);
                 for _ in 0..n {
-                    out.push(render_mock_value(&mock_pick(arr), customs));
+                    out.push(render_mock_value(&mock_pick(arr), r));
                 }
                 return Value::Array(out);
             }
-            render_mock_value(val, customs)
+            render_mock_value(val, r)
         }
         Value::String(s) => {
             let n = parse_mock_range(rule)
                 .map(|(a, b, _)| mock_count(mock_rand_range(a, b)))
                 .or_else(|| rule.parse::<i64>().ok().map(mock_count));
             if let Some(n) = n {
-                let unit = render_mock_string(s, customs);
+                let unit = render_mock_string(s, r);
                 let n = if unit.is_empty() { 0 } else { n.min(MOCK_MAX_STRING_BYTES / unit.len()) };
                 return Value::String(unit.repeat(n));
             }
-            Value::String(render_mock_string(s, customs))
+            Value::String(render_mock_string(s, r))
         }
         Value::Number(_) => {
             if let Some((a, b, dp)) = parse_mock_range(rule) {
@@ -1298,28 +1481,28 @@ fn render_mock_rule(rule: &str, val: &serde_json::Value, customs: &[CustomMock])
                 let mut out = serde_json::Map::new();
                 for k in keys {
                     let (base, rr) = parse_key_rule(k);
-                    out.insert(base, render_mock_rule(&rr, &map[k], customs));
+                    out.insert(base, render_mock_rule(&rr, &map[k], r));
                 }
                 return Value::Object(out);
             }
-            render_mock_value(val, customs)
+            render_mock_value(val, r)
         }
         Value::Bool(_) => Value::Bool(mock_rnd() < 0.5),
-        _ => render_mock_value(val, customs),
+        _ => render_mock_value(val, r),
     }
 }
 
 /// 递归渲染 JSON 值
-fn render_mock_value(v: &serde_json::Value, customs: &[CustomMock]) -> serde_json::Value {
+fn render_mock_value(v: &serde_json::Value, r: &mut MockRenderer) -> serde_json::Value {
     use serde_json::Value;
     match v {
-        Value::String(s) => Value::String(render_mock_string(s, customs)),
-        Value::Array(arr) => Value::Array(arr.iter().map(|x| render_mock_value(x, customs)).collect()),
+        Value::String(s) => Value::String(render_mock_string(s, r)),
+        Value::Array(arr) => Value::Array(arr.iter().map(|x| render_mock_value(x, r)).collect()),
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
             for (k, val) in map {
                 let (base, rule) = parse_key_rule(k);
-                out.insert(base, render_mock_rule(&rule, val, customs));
+                out.insert(base, render_mock_rule(&rule, val, r));
             }
             Value::Object(out)
         }
@@ -1328,12 +1511,32 @@ fn render_mock_value(v: &serde_json::Value, customs: &[CustomMock]) -> serde_jso
 }
 
 /// 渲染 mock 响应体：JSON 解析失败则原样返回（由调用方决定是否提示）
+/// 自定义占位符会在 JS 引擎中执行：响应体里出现了任一启用的自定义占位符时，
+/// 整次渲染放到一个 js-runner 线程（带整体超时）里执行，JS Context 在其中懒创建并复用；
+/// 没用到自定义占位符时直接在当前线程渲染，不开线程。超时则退回为不执行自定义占位符的渲染（占位符保留原样）。
 pub fn render_mock_body(body: &str, customs: &[CustomMock]) -> String {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
         return body.to_string();
     };
-    let out = render_mock_value(&v, customs);
-    serde_json::to_string_pretty(&out).unwrap_or_else(|_| body.to_string())
+    let used: Vec<CustomMock> = customs
+        .iter()
+        .filter(|c| c.enabled && !c.code.trim().is_empty() && body.contains(&format!("@{}", c.name)))
+        .cloned()
+        .collect();
+    if used.is_empty() {
+        return render_mock_json(&v, &[]).unwrap_or_else(|| body.to_string());
+    }
+    let v2 = v.clone();
+    crate::prescript::run_js_with_timeout(CUSTOM_MOCK_RENDER_TIMEOUT, move || render_mock_json(&v2, &used))
+        .flatten()
+        .or_else(|| render_mock_json(&v, &[]))
+        .unwrap_or_else(|| body.to_string())
+}
+
+fn render_mock_json(v: &serde_json::Value, customs: &[CustomMock]) -> Option<String> {
+    let mut r = MockRenderer::new(customs);
+    let out = render_mock_value(v, &mut r);
+    serde_json::to_string_pretty(&out).ok()
 }
 
 #[cfg(test)]
