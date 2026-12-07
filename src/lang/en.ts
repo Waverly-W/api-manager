@@ -18,8 +18,7 @@ export const EN: Record<string, string> = {
   "common.disabled": "Disabled",
   "common.empty": "No data",
 
-  "toolbar.workspaceTip": "Click to change workspace",
-  "toolbar.recent": "Recently opened workspaces",
+  "toolbar.openOther": "Open another folder…",
   "toolbar.recentTitle": "Recent Workspaces",
   "toolbar.recentEmpty": "No records",
   "toolbar.env": "Env",

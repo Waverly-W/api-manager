@@ -140,15 +140,20 @@
   white-space: nowrap;
 }
 
-/* 当前工作目录（点击切换） */
+/* 工作目录选择器：点击展开下拉（最近目录 / 打开其他目录），下拉样式见 env.css .recent-dropdown */
+.workspace-picker {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
 .workspace-chip {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
-  max-width: 380px;
+  max-width: 420px;
   height: var(--control-h);
-  padding: 0 var(--sp-4);
+  padding: 0 var(--sp-3) 0 var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: var(--bg-panel);
@@ -162,6 +167,7 @@
     background-color var(--dur-fast) var(--ease);
 }
 .workspace-chip .i-icon {
+  flex-shrink: 0;
   font-size: var(--icon-sm);
   color: var(--text-faint);
 }
@@ -170,10 +176,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.workspace-chip:hover {
+.workspace-chip .workspace-chip-caret {
+  font-size: var(--icon-xs);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.workspace-chip:hover,
+.workspace-chip.active {
   border-color: var(--border-light);
   background: var(--bg-hover);
   color: var(--text);
+}
+.workspace-chip.active {
+  border-color: var(--accent-border);
+}
+.workspace-chip.active .workspace-chip-caret {
+  transform: rotate(180deg);
 }
 
 .toolbar-spacer {

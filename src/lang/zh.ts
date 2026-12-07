@@ -20,8 +20,7 @@ export const ZH: Record<string, string> = {
   "common.empty": "暂无数据",
 
   // ===== 工具栏 =====
-  "toolbar.workspaceTip": "点击更换工作目录",
-  "toolbar.recent": "选择之前打开过的目录",
+  "toolbar.openOther": "打开其他目录…",
   "toolbar.recentTitle": "最近打开的工作目录",
   "toolbar.recentEmpty": "暂无记录",
   "toolbar.env": "环境",

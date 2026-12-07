@@ -304,10 +304,14 @@
   height: 15px;
   object-fit: contain;
 }
+/* 名称完整显示：放不下时换行，不截断（路径改为悬停提示） */
 .node .node-name {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  padding: 5px 0;
+  line-height: var(--lh-tight);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 废弃接口 / 分组：斜体 + 中间红色删除线 */
@@ -462,11 +466,23 @@
 }
 
 /* 行内操作（悬停显示）：新建 / 编辑 / 删除 */
+/* 悬停操作按钮浮在行右侧，不参与布局，避免悬停时名称重新换行抖动 */
 .node-actions {
+  position: absolute;
+  top: 50%;
+  right: var(--sp-1);
   display: none;
   align-items: center;
   gap: var(--sp-0);
-  flex-shrink: 0;
+  padding-left: var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  box-shadow: -8px 0 8px -2px var(--bg-hover);
+  transform: translateY(-50%);
+}
+.node.selected .node-actions {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-sidebar);
+  box-shadow: none;
 }
 .node:hover .node-actions {
   display: flex;
@@ -508,13 +524,50 @@
 }
 
 /* 树底部「新建分组」入口 */
-.tree-add-folder {
-  padding-left: 10px;
-  color: var(--text-faint);
-  font-size: var(--fs-sm);
+/* 接口路径悬浮提示（utils/hoverTip.ts，单例 DOM，不走 React 渲染） */
+.hover-tip {
+  position: fixed;
+  z-index: var(--z-menu);
+  max-width: 460px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-50%);
+  transition: opacity var(--dur-fast) var(--ease);
 }
-.tree-add-folder .i-icon {
-  font-size: var(--icon-sm);
+.hover-tip.below {
+  transform: none;
+}
+.hover-tip.show {
+  opacity: 1;
+  visibility: visible;
+}
+.hover-tip-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.hover-tip-label {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
+}
+.hover-tip-text {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.hover-tip-note {
+  margin-top: var(--sp-0);
+  color: var(--err);
 }
 
 /* 拖拽 */
@@ -583,8 +636,14 @@
   padding-left: var(--sp-3);
   padding-right: var(--sp-2);
 }
+/* 收藏列表的取消收藏按钮常驻显示，参与布局（不浮层） */
 .favorites-list .node .node-actions {
+  position: static;
   display: flex;
+  padding-left: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
 }
 .favorites-list .favorite-star {
   color: var(--warn);

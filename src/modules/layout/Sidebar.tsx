@@ -9,6 +9,7 @@ import { NodeTypeIcon } from "./NodeTypeIcon";
 import { Icon } from "../../components/Icon";
 import { useEvent } from "../../hooks/useEvent";
 import { within } from "../../utils/tree";
+import { hideHoverTip, showHoverTip } from "../../utils/hoverTip";
 
 // 对象管理 / 生成记录 / 请求历史只在切换到对应视图时才需要，按需加载以减小首屏主包
 const ObjectsTree = lazy(() => import("../object/ObjectsTree"));
@@ -206,7 +207,6 @@ interface RowActions {
   expand: (path: string) => void;
   select: (node: TreeNode) => void;
   newApi: (parent: string) => void;
-  newFolder: (parent: string) => void;
   rename: (node: TreeNode) => void;
   remove: (node: TreeNode) => void;
   editInfo: (node: TreeNode) => void;
@@ -384,6 +384,13 @@ const NodeRow = memo(function NodeRow({
   const isSortPos = dropPos === "top" || dropPos === "bottom";
   const isMoveInto = dropPos === "inside";
   const showDragOver = canDrop && dragOver === dropTarget && isMoveInto;
+  // 路径默认不在行内显示（悬停提示里看）；仅当搜索词只命中路径、没命中名称时行内显示，说明为什么命中
+  const showEndpoint =
+    !isFolder &&
+    !!filter &&
+    !!node.endpoint &&
+    !node.name.toLowerCase().includes(filter) &&
+    node.endpoint.toLowerCase().includes(filter);
 
   return (
     <div>
@@ -391,8 +398,20 @@ const NodeRow = memo(function NodeRow({
         className={`node ${selected ? "selected" : ""} ${showDragOver ? "drag-over" : ""} ${dragSrc === node.path ? "dragging" : ""} ${isFolder ? "folder-node" : ""} ${deprecated ? "deprecated" : ""}`}
         style={{ paddingLeft: indent }}
         draggable={true}
+        onMouseEnter={
+          isFolder
+            ? undefined
+            : (e) =>
+                showHoverTip(e.currentTarget, {
+                  label: protoLabel(node),
+                  text: node.endpoint || "—",
+                  note: deprecated ? t("sidebar.deprecated") : undefined,
+                })
+        }
+        onMouseLeave={isFolder ? undefined : hideHoverTip}
         onDragStart={(e) => {
           e.stopPropagation();
+          hideHoverTip();
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", node.path);
           actions.dragStart(node.path);
@@ -443,13 +462,11 @@ const NodeRow = memo(function NodeRow({
           actions.contextMenu(e, node);
         }}
         title={
-          deprecated
-            ? `${t("sidebar.deprecated")} · ${canDrop ? t("sidebar.dropHere") : isFolder ? node.description || node.name : `${protoLabel(node)} ${node.endpoint ?? ""}`}`
-            : canDrop
-              ? t("sidebar.dropHere")
-              : isFolder
-                ? node.description || node.name
-                : `${protoLabel(node)} ${node.endpoint ?? ""}`
+          canDrop
+            ? t("sidebar.dropHere")
+            : isFolder
+              ? `${deprecated ? `${t("sidebar.deprecated")} · ` : ""}${node.description || node.name}`
+              : undefined // 接口行用 hoverTip 显示路径
         }
       >
         {canDrop && dragOver === dropTarget && isSortPos && dropPos && (
@@ -480,11 +497,7 @@ const NodeRow = memo(function NodeRow({
             {node.apiCount}
           </span>
         )}
-        {!isFolder && node.endpoint && (
-          <span className="node-endpoint" title={node.endpoint}>
-            {node.endpoint}
-          </span>
-        )}
+        {showEndpoint && <span className="node-endpoint">{node.endpoint}</span>}
         {!isFolder &&
           node.method &&
           !isWs &&
@@ -553,16 +566,6 @@ const NodeRow = memo(function NodeRow({
               dragOver={within(dragOver, child.path) ? dragOver : null}
             />
           ))}
-          {!filter && depFilter === "all" && (
-            <div
-              className="node tree-add-folder"
-              style={{ paddingLeft: indent + depth * 14 + 10 }}
-              onClick={() => actions.newFolder(node.path)}
-            >
-              <Icon name="folderPlus" />
-              {t("sidebar.newFolder")}
-            </div>
-          )}
         </div>
       )}
     </div>
@@ -757,11 +760,13 @@ export function Sidebar(props: Props) {
   // 树节点回调：全部包成稳定引用，NodeRow（memo）只在自身数据变化时重渲染
   const evSelect = useEvent((node: TreeNode) => props.onSelect(node));
   const evNewApi = useEvent((parent: string) => onNewApi(parent));
-  const evNewFolder = useEvent((parent: string) => onNewFolder(parent));
   const evRename = useEvent((node: TreeNode) => onRename(node));
   const evDelete = useEvent((node: TreeNode) => onDelete(node));
   const evEditInfo = useEvent((node: TreeNode) => onEditInfo(node));
-  const evContextMenu = useEvent((e: React.MouseEvent, node: TreeNode) => openMenu(e, node));
+  const evContextMenu = useEvent((e: React.MouseEvent, node: TreeNode) => {
+    hideHoverTip();
+    openMenu(e, node);
+  });
   const evDragStart = useEvent(handleDragStart);
   const evDragEnd = useEvent(handleDragEnd);
   const evDragOverTarget = useEvent(handleDragOverTarget);
@@ -783,7 +788,6 @@ export function Sidebar(props: Props) {
       expand: expandFolder,
       select: evSelect,
       newApi: evNewApi,
-      newFolder: evNewFolder,
       rename: evRename,
       remove: evDelete,
       editInfo: evEditInfo,
@@ -1004,6 +1008,7 @@ export function Sidebar(props: Props) {
       <div
         className={`tree ${dragOver === "__root__" ? "drag-over-root" : ""}`}
         style={{ display: view === "api" ? undefined : "none" }}
+        onScroll={hideHoverTip}
         onContextMenu={(e) => {
           // 空白处右键：新建接口 / 新建分组（节点行上的右键会 stopPropagation）
           e.preventDefault();
@@ -1044,12 +1049,6 @@ export function Sidebar(props: Props) {
                 dragOver={within(dragOver, child.path) ? dragOver : null}
               />
             ))}
-            {!filter.trim() && depFilter === "all" && (
-              <div className="node tree-add-folder" onClick={() => onNewFolder("")}>
-                <Icon name="folderPlus" />
-                {t("sidebar.newFolder")}
-              </div>
-            )}
           </div>
         )}
         {loading && tree && (

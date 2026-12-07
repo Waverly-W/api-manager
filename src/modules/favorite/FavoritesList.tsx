@@ -3,6 +3,7 @@ import { TreeNode, mqKindLabel } from "../../types";
 import { useT } from "../../i18n";
 import { NodeTypeIcon } from "../layout/NodeTypeIcon";
 import { Icon } from "../../components/Icon";
+import { hideHoverTip, showHoverTip } from "../../utils/hoverTip";
 
 interface Props {
   /** 已收藏接口节点（已按收藏顺序排好） */
@@ -62,7 +63,7 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
   }
 
   return (
-    <div className="tree favorites-list" onContextMenu={(e) => e.preventDefault()}>
+    <div className="tree favorites-list" onContextMenu={(e) => e.preventDefault()} onScroll={hideHoverTip}>
       {items.map((node, i) => {
         const selected = selectedPath === node.path;
         const isWs = node.protocol === "websocket";
@@ -85,7 +86,10 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
             key={node.uuid || node.path}
             className={`node ${selected ? "selected" : ""} ${dragIndex === i ? "dragging" : ""} ${overIndex === i && dragIndex !== null && dragIndex !== i ? "drag-over" : ""}`}
             draggable
+            onMouseEnter={(e) => showHoverTip(e.currentTarget, { label: protoLabel, text: node.endpoint || "—" })}
+            onMouseLeave={hideHoverTip}
             onDragStart={(e) => {
+              hideHoverTip();
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData("text/plain", node.path);
               setDragIndex(i);
@@ -107,20 +111,15 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              hideHoverTip();
               onContextMenu(e, node);
             }}
-            title={`${protoLabel} ${node.endpoint || ""}`}
           >
             <span className="caret" />
             <span className="node-icon">
               <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />
             </span>
             <span className="node-name">{node.name}</span>
-            {node.endpoint && (
-              <span className="node-endpoint" title={node.endpoint}>
-                {node.endpoint}
-              </span>
-            )}
             {node.method && !isWs && !isSocketIo && !isNet && !isMq && (
               <span className={`node-method ${methodClass(node.method)}`}>{node.method}</span>
             )}
