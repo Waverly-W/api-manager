@@ -576,7 +576,7 @@ fn example_to_http(f: &ExampleFile) -> String {
 }
 
 /// 把所有示例一次性导出为一个 .http 文件：弹系统保存框，默认文件名为「接口名.http」；取消返回 None
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn export_examples_http(
     app: AppHandle,
     state: State<'_, WorkspaceState>,

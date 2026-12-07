@@ -131,7 +131,7 @@ pub struct PostmanImportResult {
     pub duplicated: usize,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_postman(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -212,7 +212,7 @@ impl Default for OpenApiImportResult {
 }
 
 /// 导入 Markdown 接口文档：弹窗选 .md 文件，在工作区根新建分组并逐个保存接口
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_markdown(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -317,7 +317,7 @@ pub(crate) fn import_markdown(
 // ==================== Apifox / Apipost 导入 ====================
 
 /// 导入 Apifox 项目（apifox-project.json）：弹窗选文件，工作区根新建同名分组
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_apifox(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -338,7 +338,7 @@ pub(crate) fn import_apifox(
 }
 
 /// 导入 Apipost 项目（apipost 导出 json）：弹窗选文件，工作区根新建同名分组
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_apipost(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -430,7 +430,7 @@ fn extract_path(raw: &str) -> (String, Vec<KeyValue>) {
 // ==================== RAML / WADL 导入 ====================
 
 /// 导入 RAML 文件（.raml）：弹窗选文件，工作区根新建同名分组
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_raml(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -451,7 +451,7 @@ pub(crate) fn import_raml(
 }
 
 /// 导入 WADL 文件（.wadl）：弹窗选文件，工作区根新建同名分组
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_wadl(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -472,7 +472,7 @@ pub(crate) fn import_wadl(
 }
 
 /// 导入 HAR 文件（.har）：弹窗选文件，工作区根新建同名分组，按 host 分小组
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_har(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -493,7 +493,7 @@ pub(crate) fn import_har(
 }
 
 /// 导入 YApi 导出文件（.json）：自动识别 Swagger（复用 openapi 导入）与 YApi 原生树格式
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_yapi(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -513,7 +513,7 @@ pub(crate) fn import_yapi(
     Ok(Some(result))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_extra(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -548,7 +548,7 @@ pub(crate) fn import_extra(
     Ok(Some(result))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_apidoc(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -575,7 +575,7 @@ pub(crate) fn import_apidoc(
 }
 
 /// 导入 JMeter 测试计划（.jmx）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_jmeter(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -596,7 +596,7 @@ pub(crate) fn import_jmeter(
 }
 
 /// 导入 Eolink 导出文件（.json）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_eolink(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -617,7 +617,7 @@ pub(crate) fn import_eolink(
 }
 
 /// 导入 Insomnia 导出文件（.yml / .json）
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_insomnia(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
@@ -637,7 +637,7 @@ pub(crate) fn import_insomnia(
     Ok(Some(result))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn import_openapi(
     app: AppHandle,
     state: State<'_, WorkspaceState>,

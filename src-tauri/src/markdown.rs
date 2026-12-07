@@ -1816,7 +1816,7 @@ pub(crate) fn render_group_markdown(state: State<'_, WorkspaceState>, path: Stri
 }
 
 /// 导出接口 Markdown / HTML：弹出目录选择框，写入 <接口名>.md 或 <接口名>.html
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn export_api_markdown(
     app: AppHandle,
     state: State<'_, WorkspaceState>,

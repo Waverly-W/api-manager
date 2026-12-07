@@ -40,7 +40,7 @@ fn decode_body(bytes: &[u8], headers: &[(String, String)]) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pick_file(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let picked = app.dialog().file().blocking_pick_file();

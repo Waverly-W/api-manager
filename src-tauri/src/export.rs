@@ -204,7 +204,7 @@ use crate::{workspace_root, WorkspaceState};
 use tauri::{AppHandle, State};
 
 /// 导出选中接口/分组为 Postman / OpenAPI / Docsify 格式：弹窗选择保存位置并写入
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn export_selection(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
