@@ -2208,6 +2208,45 @@ let v = export::to_yapi(&apis);
     }
 
     #[test]
+    fn test_write_pretty_refuses_to_clobber_corrupted_metadata() {
+        let dir = std::env::temp_dir().join(format!("meta-guard-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let conflict = "<<<<<<< HEAD\n{\"name\":\"a\"}\n=======\n{\"name\":\"b\"}\n>>>>>>> origin\n";
+        fs::write(dir.join(INFO_FILE), conflict).unwrap();
+        // 读取得到默认值，写回必须被拒绝，原文件保持不变
+        let info = read_info_file(&dir);
+        assert!(write_pretty(&dir.join(INFO_FILE), &info).is_err());
+        assert_eq!(fs::read_to_string(dir.join(INFO_FILE)).unwrap(), conflict);
+        fs::write(dir.join(ENV_FILE), conflict).unwrap();
+        assert!(write_pretty(&dir.join(ENV_FILE), &EnvStore::default()).is_err());
+        // 空文件（被截断）与合法 JSON 可正常写入；普通文件不受影响
+        fs::write(dir.join(INFO_FILE), "").unwrap();
+        assert!(write_pretty(&dir.join(INFO_FILE), &info).is_ok());
+        assert!(write_pretty(&dir.join(INFO_FILE), &info).is_ok());
+        fs::write(dir.join("a.json"), "not json").unwrap();
+        assert!(write_pretty(&dir.join("a.json"), &info).is_ok());
+        // 不留临时文件
+        assert!(fs::read_dir(&dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_tree_ignores_symlink_dir_loops() {
+        let root = std::env::temp_dir().join(format!("symlink-loop-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("g")).unwrap();
+        std::os::unix::fs::symlink(&root, root.join("g").join("loop")).unwrap();
+        std::os::unix::fs::symlink("/", root.join("rootfs")).unwrap();
+        // 不跟随符号链接目录：不会无限递归，也不会遍历整个磁盘
+        let tree = build_folder_node(&root).unwrap();
+        assert!(tree.children.unwrap_or_default().iter().all(|c| c.name != "rootfs"));
+        assert!(export::collect_apis(&root, &[root.join("g").to_string_lossy().to_string()]).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn test_within_workspace_rejects_escape() {
         let root = std::env::temp_dir().join(format!("ws-guard-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);

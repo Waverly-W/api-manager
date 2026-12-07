@@ -20,6 +20,10 @@ pub(crate) fn hex_to_bytes(s: &str) -> Result<Vec<u8>, String> {
         .replace('\t', " ");
     let mut out = Vec::new();
     for tok in cleaned.split_whitespace() {
+        // 先校验字符集：非 ASCII 字符（如 é）按字节切片会切在字符中间导致 panic
+        if let Some(c) = tok.chars().find(|c| !c.is_ascii_hexdigit()) {
+            return Err(format!("非法 hex 字符: {c}"));
+        }
         if tok.len() % 2 != 0 {
             return Err(format!("hex 长度必须为偶数: {tok}"));
         }
@@ -103,8 +107,27 @@ pub(crate) async fn net_send(
                 Err(e) => Err(format!("接收失败: {e}")),
             }
         } else {
-            let stream = TcpStream::connect((host.as_str(), port))
-                .map_err(|e| format!("连接 {host}:{port} 失败: {e}"))?;
+            // 连接阶段同样受超时控制（TcpStream::connect 不带超时，目标不可达时会等系统默认的数十秒）
+            use std::net::ToSocketAddrs;
+            let addrs: Vec<_> = (host.as_str(), port)
+                .to_socket_addrs()
+                .map_err(|e| format!("解析地址 {host}:{port} 失败: {e}"))?
+                .collect();
+            let mut last_err = None;
+            let mut connected = None;
+            for addr in &addrs {
+                match TcpStream::connect_timeout(addr, timeout) {
+                    Ok(s) => {
+                        connected = Some(s);
+                        break;
+                    }
+                    Err(e) => last_err = Some(e),
+                }
+            }
+            let stream = connected.ok_or_else(|| match last_err {
+                Some(e) => format!("连接 {host}:{port} 失败: {e}"),
+                None => format!("连接 {host}:{port} 失败: 无可用地址"),
+            })?;
             stream.set_read_timeout(Some(timeout)).ok();
             stream.set_write_timeout(Some(timeout)).ok();
             let mut writer = stream.try_clone().map_err(|e| format!("连接复制失败: {e}"))?;
@@ -179,6 +202,9 @@ mod tests {
         assert_eq!(bytes_to_hex(&[1, 2, 255]), "01 02 FF");
         assert!(hex_to_bytes("abc").is_err());
         assert!(hex_to_bytes("zz").is_err());
+        // 多字节字符不再 panic
+        assert!(hex_to_bytes("aé1").is_err());
+        assert!(hex_to_bytes("中文").is_err());
     }
 
     #[test]

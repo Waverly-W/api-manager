@@ -244,7 +244,7 @@ pub fn list_objects_impl(root: &Path) -> Result<ObjectStore, String> {
         for entry in entries {
             let path = entry.path();
             let fname = entry.file_name().to_string_lossy().to_string();
-            if path.is_dir() {
+            if crate::is_real_dir(&path) {
                 let id = if group_id.is_empty() {
                     fname.clone()
                 } else {
@@ -1068,7 +1068,7 @@ pub fn object_usage_impl(root: &Path, store: &ObjectStore) -> Result<Vec<ObjectU
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            if crate::is_real_dir(&path) {
                 let name = entry.file_name().to_string_lossy().to_string();
                 if name.starts_with(".") && name != ".git" {
                     continue; // 跳过 .history/.examples/.object/.versions 等隐藏目录

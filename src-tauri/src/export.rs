@@ -117,7 +117,7 @@ fn walk_dir(
         if file_name.starts_with('.') {
             continue;
         }
-        if path.is_dir() {
+        if crate::is_real_dir(&path) {
             walk_dir(&path, segs, out)?;
         } else if path.extension().map(|e| e == "json").unwrap_or(false)
             && file_name != INFO_FILE

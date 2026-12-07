@@ -763,9 +763,58 @@ fn read_info_file(dir: &Path) -> InfoJson {
         .unwrap_or_default()
 }
 
+/// 是否为真实目录（不跟随符号链接）。遍历工作区时用它代替 `Path::is_dir`：
+/// 指向目录的符号链接（如 `loop -> .`、`x -> /`）会导致无限递归栈溢出或遍历整个磁盘
+pub(crate) fn is_real_dir(p: &Path) -> bool {
+    fs::symlink_metadata(p).map(|m| m.is_dir()).unwrap_or(false)
+}
+
 fn write_pretty(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| format!("序列化失败: {e}"))?;
-    fs::write(path, json + "\n").map_err(|e| format!("写入失败: {e}"))
+    guard_metadata_overwrite(path)?;
+    write_atomic(path, (json + "\n").as_bytes())
+}
+
+/// `__info.json` / `__envs.json` 是「读出 → 修改 → 写回」的元数据文件，读取失败时调用方拿到的是默认值。
+/// 若磁盘上的文件存在、非空却不是合法 JSON（例如 git pull 留下冲突标记），写回会用默认值把
+/// 名称、排序、收藏、环境变量等全部覆盖掉。此时拒绝写入，提示用户先修复文件。
+fn guard_metadata_overwrite(path: &Path) -> Result<(), String> {
+    let is_meta = path
+        .file_name()
+        .map(|n| n == INFO_FILE || n == ENV_FILE)
+        .unwrap_or(false);
+    if !is_meta {
+        return Ok(());
+    }
+    let Ok(existing) = fs::read_to_string(path) else {
+        return Ok(());
+    };
+    if existing.trim().is_empty() {
+        return Ok(());
+    }
+    if let Err(e) = serde_json::from_str::<Value>(&existing) {
+        return Err(format!(
+            "{} 不是合法的 JSON（{e}），可能存在 Git 合并冲突。为避免覆盖原有内容，已取消写入，请先手动修复该文件",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+/// 原子写入：先写同目录临时文件再 rename，写到一半崩溃 / 断电不会留下被截断的空文件
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| format!("非法的文件路径: {}", path.display()))?;
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{file_name}.{}-{n}.tmp", std::process::id()));
+    fs::write(&tmp, bytes).map_err(|e| format!("写入失败: {e}"))?;
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("写入失败: {e}")
+    })
 }
 
 /// 文件/目录名单段的最大字节数（多数文件系统上限 255，预留 ` (n)` 与 `.obj.json` 等后缀）
@@ -837,7 +886,7 @@ fn build_folder_node(dir: &Path) -> Result<TreeNode, String> {
         if file_name.starts_with('.') {
             continue;
         }
-        if path.is_dir() {
+        if crate::is_real_dir(&path) {
             if let Ok(node) = build_folder_node(&path) {
                 folders.push((file_name.clone(), node));
             }
@@ -1299,6 +1348,10 @@ fn vcs_info(state: State<'_, WorkspaceState>) -> Result<VcsInfo, String> {
 }
 
 /// 执行外部命令，合并 stdout/stderr；退出码非 0 时返回错误信息
+/// 只属于本机、不随「提交并 Push」提交的数据目录：
+/// 请求历史保存了替换后的请求头（如 Authorization）与完整响应体，生成记录是本地产物
+const VCS_LOCAL_ONLY_DIRS: [&str; 2] = [HISTORY_DATA_DIR, GEN_LOG_DATA_DIR];
+
 fn run_cmd(cmd: &str, args: &[&str], cwd: &Path) -> Result<String, String> {
     let out = std::process::Command::new(cmd)
         .args(args)
@@ -1353,7 +1406,10 @@ fn vcs_commit_push(state: State<'_, WorkspaceState>, remote: bool) -> Result<Str
     let msg = format!("接口文档更新 {}", now_stamp());
     match detect_vcs(&root).as_deref() {
         Some("git") => {
-            run_cmd("git", &["add", "-A"], &root)?;
+            let mut args = vec!["add", "-A", "--", "."];
+            let excludes: Vec<String> = VCS_LOCAL_ONLY_DIRS.iter().map(|d| format!(":(exclude){d}")).collect();
+            args.extend(excludes.iter().map(String::as_str));
+            run_cmd("git", &args, &root)?;
             match run_cmd("git", &["commit", "-m", &msg], &root) {
                 Ok(out) => {
                     if remote {
@@ -1377,7 +1433,17 @@ fn vcs_commit_push(state: State<'_, WorkspaceState>, remote: bool) -> Result<Str
             }
         }
         Some("svn") => {
+            // 记下本机专用目录此前是否已纳入版本控制：未纳入的，add 之后撤销其「待添加」状态
+            // （svn revert 对仅处于待添加状态的条目只取消调度，不改动磁盘文件）
+            let unversioned: Vec<&str> = VCS_LOCAL_ONLY_DIRS
+                .iter()
+                .copied()
+                .filter(|d| root.join(d).exists() && run_cmd("svn", &["info", d], &root).is_err())
+                .collect();
             run_cmd("svn", &["add", "--force", "."], &root)?;
+            for d in unversioned {
+                let _ = run_cmd("svn", &["revert", "-R", d], &root);
+            }
             run_cmd("svn", &["commit", "-m", &msg], &root)
         }
         _ => Err("当前工作目录不是 Git / SVN 仓库".into()),
@@ -1784,7 +1850,7 @@ fn walk_api_files<F: FnMut(&Path, &Value) -> bool>(root: &Path, mut pred: F) -> 
             if fname.starts_with('.') {
                 continue;
             }
-            if p.is_dir() {
+            if crate::is_real_dir(&p) {
                 stack.push(p);
                 continue;
             }
@@ -2224,7 +2290,7 @@ fn copy_dir_with_new_uuids(src: &Path, dst: &Path) -> Result<(), String> {
             continue;
         }
         let dp = dst.join(&file_name);
-        if sp.is_dir() {
+        if crate::is_real_dir(&sp) {
             copy_dir_with_new_uuids(&sp, &dp)?;
         } else if file_name == INFO_FILE {
             // 分组信息：name 追加「 副本」
@@ -2427,7 +2493,7 @@ fn collect_api_uuids(target: &Path) -> Vec<String> {
                 if fname.starts_with('.') {
                     continue;
                 }
-                if p.is_dir() {
+                if crate::is_real_dir(&p) {
                     stack.push(p);
                     continue;
                 }

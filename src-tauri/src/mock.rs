@@ -117,7 +117,7 @@ fn scan_dir(dir: &Path, routes: &mut Vec<MockRoute>) {
             if name.starts_with('.') {
                 continue;
             }
-            if path.is_dir() {
+            if crate::is_real_dir(&path) {
                 scan_dir(&path, routes);
             } else if path.extension().map(|e| e == "json").unwrap_or(false)
                 && name != INFO_FILE
