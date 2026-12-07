@@ -9,6 +9,7 @@ import {
   vcsInfo,
 } from "../commands";
 import { ApiFile, InfoJson, TreeNode } from "../types";
+import { patchTreeNode } from "../utils/tree";
 
 /** 转义正则特殊字符（用于按字面量构造 {变量名} 匹配） */
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -126,73 +127,35 @@ export function useWorkspace(opts: {
     }
   }, []);
 
-  // 递归更新树中指定路径节点的 method（修改 HTTP 方法时即时刷新左侧徽标）
-  function patchNodeMethod(node: TreeNode, path: string, method: string): TreeNode {
-    if (node.path === path) return { ...node, method };
-    if (node.children) {
-      return { ...node, children: node.children.map((c) => patchNodeMethod(c, path, method)) };
-    }
-    return node;
-  }
-
-  // 递归更新树中指定路径节点的协议（切换 TCP/UDP 时即时刷新左侧图标）
-  function patchNodeProtocol(node: TreeNode, path: string, protocol?: string): TreeNode {
-    if (node.path === path) return { ...node, protocol: protocol as TreeNode["protocol"] };
-    if (node.children) {
-      return { ...node, children: node.children.map((c) => patchNodeProtocol(c, path, protocol)) };
-    }
-    return node;
-  }
-
-  // 递归更新树中指定路径节点的 MQ 类型（切换 Kafka/RabbitMQ… 时即时刷新左侧图标）与端点（Topic）
-  function patchNodeMq(
-    node: TreeNode,
-    path: string,
-    mqType?: string,
-    endpoint?: string
-  ): TreeNode {
-    if (node.path === path) {
-      return { ...node, mqType, endpoint: endpoint || node.endpoint };
-    }
-    if (node.children) {
-      return {
-        ...node,
-        children: node.children.map((c) => patchNodeMq(c, path, mqType, endpoint)),
-      };
-    }
-    return node;
-  }
-
-  // 递归更新树中指定路径节点的 mock 状态（切换 Mock 开关时即时刷新左侧圆点）
-  function patchNodeMock(node: TreeNode, path: string, mockEnabled: boolean): TreeNode {
-    if (node.path === path) return { ...node, mockEnabled };
-    if (node.children) {
-      return { ...node, children: node.children.map((c) => patchNodeMock(c, path, mockEnabled)) };
-    }
-    return node;
-  }
-
+  // 编辑当前接口时把 method / 协议 / MQ / Mock 状态同步到左侧树节点（只复制祖先链，未变化不产生新树）
   useEffect(() => {
     if (!api || !selectedPath) return;
-    setTree((t2) => (t2 ? patchNodeMethod(t2, selectedPath, api.method) : t2));
+    setTree((t2) => (t2 ? patchTreeNode(t2, selectedPath, { method: api.method }) : t2));
   }, [selectedPath, api?.method]);
 
   // 协议变化时同步刷新左侧列表的类型图标（TCP / UDP 互切、HTTP 系协议互切）
   useEffect(() => {
     if (!api || !selectedPath) return;
-    setTree((t2) => (t2 ? patchNodeProtocol(t2, selectedPath, api.protocol) : t2));
+    setTree((t2) =>
+      t2 ? patchTreeNode(t2, selectedPath, { protocol: api.protocol as TreeNode["protocol"] }) : t2
+    );
   }, [selectedPath, api?.protocol]);
 
   // MQ 类型 / Topic 变化时同步刷新左侧列表的类型图标与端点
   useEffect(() => {
     if (!api || !selectedPath || api.protocol !== "mq") return;
-    setTree((t2) => (t2 ? patchNodeMq(t2, selectedPath, api.mq?.type, api.mq?.topic) : t2));
+    setTree((t2) => {
+      if (!t2) return t2;
+      const patch: Partial<TreeNode> = { mqType: api.mq?.type };
+      if (api.mq?.topic) patch.endpoint = api.mq.topic;
+      return patchTreeNode(t2, selectedPath, patch);
+    });
   }, [selectedPath, api?.protocol, api?.mq?.type, api?.mq?.topic]);
 
   // Mock 开关变化时同步刷新左侧列表的 Mock 圆点
   useEffect(() => {
     if (!api || !selectedPath) return;
-    setTree((t2) => (t2 ? patchNodeMock(t2, selectedPath, !!api.mock?.enabled) : t2));
+    setTree((t2) => (t2 ? patchTreeNode(t2, selectedPath, { mockEnabled: !!api.mock?.enabled }) : t2));
   }, [selectedPath, api?.mock?.enabled]);
 
   /** 选中接口的序号（见 selectNode） */

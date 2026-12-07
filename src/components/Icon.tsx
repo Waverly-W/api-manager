@@ -7,7 +7,7 @@
  * - 逐个深路径引入，只打包用到的图标（@icon-park/react 入口会引入全部 2600+ 图标）；
  * - 颜色随 currentColor，尺寸默认 1em（跟随字号），可用 size 覆盖。
  */
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import FolderClose from "@icon-park/react/es/icons/FolderClose";
 import FolderOpen from "@icon-park/react/es/icons/FolderOpen";
 import FolderPlus from "@icon-park/react/es/icons/FolderPlus";
@@ -208,7 +208,8 @@ export interface IconProps {
   title?: string;
 }
 
-export function Icon({ name, size = "1em", theme = "outline", strokeWidth = 3.5, spin, className, style, title }: IconProps) {
+/** memo：图标 props 基本都是原始值，父组件重渲染时可直接跳过（树、表格里图标数量很多） */
+export const Icon = memo(function Icon({ name, size = "1em", theme = "outline", strokeWidth = 3.5, spin, className, style, title }: IconProps) {
   const C = ICONS[name];
   return (
     <C
@@ -223,4 +224,4 @@ export function Icon({ name, size = "1em", theme = "outline", strokeWidth = 3.5,
       aria-hidden={title ? undefined : true}
     />
   );
-}
+});

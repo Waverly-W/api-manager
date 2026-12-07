@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppSettings, TreeNode, mqKindLabel } from "../../types";
 import { HistoryDay, HistorySummary, setFolderCollapsed } from "../../commands";
 import { ObjectImportResult, ObjectStore, ObjectUsageItem } from "../../types";
@@ -7,6 +7,8 @@ import { useT } from "../../i18n";
 import { FavoritesList } from "../favorite/FavoritesList";
 import { NodeTypeIcon } from "./NodeTypeIcon";
 import { Icon } from "../../components/Icon";
+import { useEvent } from "../../hooks/useEvent";
+import { within } from "../../utils/tree";
 
 // 对象管理 / 生成记录 / 请求历史只在切换到对应视图时才需要，按需加载以减小首屏主包
 const ObjectsTree = lazy(() => import("../object/ObjectsTree"));
@@ -197,26 +199,63 @@ const METHOD_OPTIONS = [
   "REPORT",
 ];
 
-function NodeRow({
+/** 树节点操作回调集合（Sidebar 内一次性创建，引用稳定，配合 memo 避免整树重渲染） */
+interface RowActions {
+  toggleOpen: (path: string, open: boolean) => void;
+  /** 搜索 / 筛选命中时自动展开（只改内存，不写 __info.json） */
+  expand: (path: string) => void;
+  select: (node: TreeNode) => void;
+  newApi: (parent: string) => void;
+  newFolder: (parent: string) => void;
+  rename: (node: TreeNode) => void;
+  remove: (node: TreeNode) => void;
+  editInfo: (node: TreeNode) => void;
+  contextMenu: (e: React.MouseEvent, node: TreeNode) => void;
+  dragStart: (path: string) => void;
+  dragEnd: () => void;
+  dragOverTarget: (dst: string) => void;
+  dragLeaveTarget: (dst: string) => void;
+  dropTarget: (
+    src: string,
+    dst: string,
+    dstIsFolder: boolean,
+    dropPos: "top" | "bottom" | "inside" | null,
+  ) => void;
+}
+
+/** 分组展开状态的外部 store：每个节点只订阅自己的 path，展开/收起一个分组不触发整树重渲染 */
+interface OpenStore {
+  get: (path: string) => boolean | undefined;
+  getMap: () => Record<string, boolean>;
+  set: (update: (m: Record<string, boolean>) => Record<string, boolean>) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createOpenStore(): OpenStore {
+  let map: Record<string, boolean> = {};
+  const listeners = new Set<() => void>();
+  return {
+    get: (path) => map[path],
+    getMap: () => map,
+    set: (update) => {
+      const next = update(map);
+      if (next === map) return;
+      map = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe: (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+}
+
+const NodeRow = memo(function NodeRow({
   node,
   depth,
   selectedPath,
-  openMap,
-  onToggleOpen,
-  onSelect,
-  onNewApi,
-  onNewFolder,
-  onRename,
-  onCopy,
-  onDelete,
-  onToggleDeprecated,
-  onEditInfo,
-  onVersions,
-  onStats,
-  onViewMarkdown,
-  onViewApiDoc,
-  enableVersion,
-  onContextMenu,
+  openStore,
+  actions,
   filter,
   protocolFilters,
   methodFilters,
@@ -224,33 +263,13 @@ function NodeRow({
   depInherited,
   dragSrc,
   dragOver,
-  onDragStart,
-  onDragEnd,
-  onDragOverTarget,
-  onDragLeaveTarget,
-  onDropTarget,
 }: {
   node: TreeNode;
   depth: number;
+  /** 仅当选中项位于本节点子树内时才传入，其余节点为 null（选中切换时只重渲染相关路径） */
   selectedPath: string | null;
-  /** 文件夹展开状态（path → open），跨树刷新保留 */
-  openMap: Record<string, boolean>;
-  onToggleOpen: (path: string, open: boolean) => void;
-  onSelect: (node: TreeNode) => void;
-  onNewApi: (parent: string) => void;
-  onNewFolder: (parent: string) => void;
-  onRename: (node: TreeNode) => void;
-  onCopy: (node: TreeNode) => void;
-  onDelete: (node: TreeNode) => void;
-  onToggleDeprecated: (node: TreeNode) => void;
-  onEditInfo: (node: TreeNode) => void;
-  onVersions: (node: TreeNode) => void;
-  onStats?: (node: TreeNode) => void;
-  onViewMarkdown?: (node: TreeNode) => void;
-  onViewApiDoc?: (node: TreeNode) => void;
-  enableVersion: boolean;
-  tree: null;
-  onContextMenu: (e: React.MouseEvent, node: TreeNode) => void;
+  openStore: OpenStore;
+  actions: RowActions;
   filter: string;
   /** 高级搜索：按接口协议类型多选过滤（空数组 = 不过滤） */
   protocolFilters: string[];
@@ -261,17 +280,8 @@ function NodeRow({
   /** 父级分组是否已废弃（子节点继承渲染样式） */
   depInherited: boolean;
   dragSrc: string | null;
+  /** 同 selectedPath：仅当悬停目标位于本节点子树内时传入 */
   dragOver: string | null;
-  onDragStart: (path: string) => void;
-  onDragEnd: () => void;
-  onDragOverTarget: (dst: string) => void;
-  onDragLeaveTarget: (dst: string) => void;
-  onDropTarget: (
-    src: string,
-    dst: string,
-    dstIsFolder: boolean,
-    dropPos: "top" | "bottom" | "inside" | null,
-  ) => void;
 }) {
   const t = useT();
   const [dropPos, setDropPos] = useState<"top" | "bottom" | "inside" | null>(null);
@@ -280,8 +290,9 @@ function NodeRow({
   const isWs = node.protocol === "websocket";
   // MQ 接口同样没有 Method（只有 MQ 类型 / Topic）
   const isMq = node.protocol === "mq";
-  // 展开状态提升到 Sidebar 顶层（openMap），导入/刷新重建树后保持不变
-  const open = openMap[node.path] ?? node.collapsed !== true;
+  // 展开状态提升到 Sidebar 顶层（openStore），导入/刷新重建树后保持不变；只订阅自身 path
+  const storedOpen = useSyncExternalStore(openStore.subscribe, () => openStore.get(node.path));
+  const open = storedOpen ?? node.collapsed !== true;
   // 已废弃：自身标记或继承自上层已废弃分组
   const deprecated = node.deprecated === true || depInherited;
 
@@ -358,9 +369,9 @@ function NodeRow({
         childrenMatch) ||
         (depFilter !== "all" && depChildrenMatch))
     ) {
-      onToggleOpen(node.path, true);
+      actions.expand(node.path);
     }
-  }, [filter, protocolFilters, methodFilters, isFolder, childrenMatch, depFilter, depChildrenMatch, node.path, onToggleOpen]);
+  }, [filter, protocolFilters, methodFilters, isFolder, childrenMatch, depFilter, depChildrenMatch, node.path, actions]);
 
   if (!visible) return null;
 
@@ -384,11 +395,11 @@ function NodeRow({
           e.stopPropagation();
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", node.path);
-          onDragStart(node.path);
+          actions.dragStart(node.path);
         }}
         onDragEnd={(e) => {
           e.stopPropagation();
-          onDragEnd();
+          actions.dragEnd();
           setDropPos(null);
         }}
         onDragOver={(e) => {
@@ -397,7 +408,7 @@ function NodeRow({
           e.stopPropagation();
           e.dataTransfer.dropEffect = "move";
           if (canDrop) {
-            onDragOverTarget(dropTarget);
+            actions.dragOverTarget(dropTarget);
             // 上/下 1/4 边缘 = 排序插入位置（虚线框）；分组中间 = 移入；接口中间无操作
             const r = e.currentTarget.getBoundingClientRect();
             const rel = e.clientY - r.top;
@@ -412,24 +423,24 @@ function NodeRow({
           // 仅当真正离开本行时清除高亮（移动到行内子元素不算离开）
           const rt = e.relatedTarget as Node | null;
           if (rt && e.currentTarget.contains(rt)) return;
-          onDragLeaveTarget(dropTarget);
+          actions.dragLeaveTarget(dropTarget);
           setDropPos(null);
         }}
         onDrop={(e) => {
           e.preventDefault();
           e.stopPropagation();
           const src = e.dataTransfer.getData("text/plain") || dragSrc;
-          if (src) onDropTarget(src, dropTarget, isFolder, dropPos);
+          if (src) actions.dropTarget(src, dropTarget, isFolder, dropPos);
           setDropPos(null);
         }}
         onClick={() => {
-          if (isFolder) onToggleOpen(node.path, !open);
-          else onSelect(node);
+          if (isFolder) actions.toggleOpen(node.path, !open);
+          else actions.select(node);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          onContextMenu(e, node);
+          actions.contextMenu(e, node);
         }}
         title={
           deprecated
@@ -492,7 +503,7 @@ function NodeRow({
               aria-label={t("sidebar.newApiIn")}
               onClick={(e) => {
                 e.stopPropagation();
-                onNewApi(node.path);
+                actions.newApi(node.path);
               }}
             >
               <Icon name="plus" />
@@ -504,8 +515,8 @@ function NodeRow({
             aria-label={isFolder ? t("sidebar.editInfo") : t("sidebar.rename")}
             onClick={(e) => {
               e.stopPropagation();
-              if (isFolder) onEditInfo(node);
-              else onRename(node);
+              if (isFolder) actions.editInfo(node);
+              else actions.rename(node);
             }}
           >
             <Icon name="edit" />
@@ -516,7 +527,7 @@ function NodeRow({
             aria-label={t("sidebar.delete")}
             onClick={(e) => {
               e.stopPropagation();
-              onDelete(node);
+              actions.remove(node);
             }}
           >
             <Icon name="delete" />
@@ -530,43 +541,23 @@ function NodeRow({
               key={child.path}
               node={child}
               depth={depth + 1}
-              selectedPath={selectedPath}
-              openMap={openMap}
-              onToggleOpen={onToggleOpen}
-              onSelect={onSelect}
-              onNewApi={onNewApi}
-              onNewFolder={onNewFolder}
-              onRename={onRename}
-              onCopy={onCopy}
-              onDelete={onDelete}
-              onToggleDeprecated={onToggleDeprecated}
-              onEditInfo={onEditInfo}
-              onVersions={onVersions}
-              onStats={onStats}
-              onViewMarkdown={onViewMarkdown}
-              onViewApiDoc={onViewApiDoc}
-              enableVersion={enableVersion}
-              onContextMenu={onContextMenu}
+              selectedPath={within(selectedPath, child.path) ? selectedPath : null}
+              openStore={openStore}
+              actions={actions}
               filter={filter}
               protocolFilters={protocolFilters}
               methodFilters={methodFilters}
               depFilter={depFilter}
               depInherited={deprecated}
-              tree={null}
               dragSrc={dragSrc}
-              dragOver={dragOver}
-              onDragStart={onDragStart}
-              onDragEnd={onDragEnd}
-              onDragOverTarget={onDragOverTarget}
-              onDragLeaveTarget={onDragLeaveTarget}
-              onDropTarget={onDropTarget}
+              dragOver={within(dragOver, child.path) ? dragOver : null}
             />
           ))}
           {!filter && depFilter === "all" && (
             <div
               className="node tree-add-folder"
               style={{ paddingLeft: indent + depth * 14 + 10 }}
-              onClick={() => onNewFolder(node.path)}
+              onClick={() => actions.newFolder(node.path)}
             >
               <Icon name="folderPlus" />
               {t("sidebar.newFolder")}
@@ -576,7 +567,7 @@ function NodeRow({
       )}
     </div>
   );
-}
+});
 
 export function Sidebar(props: Props) {
   const t = useT();
@@ -658,13 +649,16 @@ export function Sidebar(props: Props) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [importMenu]);
   /** 文件夹展开状态（path → open），跨 loadAll/导入刷新保留；并持久化到目录 __info.json（collapsed） */
-  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
+  const [openStore] = useState(createOpenStore);
+  const openMap = useSyncExternalStore(openStore.subscribe, openStore.getMap);
   const toggleOpen = useCallback((path: string, open: boolean) => {
-    setOpenMap((m) => ({ ...m, [path]: open }));
+    openStore.set((m) => ({ ...m, [path]: open }));
     // 记录开闭状态，重开应用时按此状态显示
     void setFolderCollapsed(path, !open).catch(() => {});
-  }, []);
+  }, [openStore]);
   const [filter, setFilter] = useState("");
+  /** 树过滤使用延迟值：输入框立即响应，整树过滤在空闲时再算 */
+  const treeFilter = useDeferredValue(filter.trim().toLowerCase());
   /** 高级搜索：是否展开过滤面板 */
   const [advOpen, setAdvOpen] = useState(false);
   /** 高级搜索：按接口协议类型多选过滤（空数组 = 不过滤） */
@@ -687,12 +681,12 @@ export function Sidebar(props: Props) {
   /** 一键收起 / 展开全部：只改内存展开状态，不逐目录写 __info.json（避免大量文件写入） */
   const toggleAllFolders = useCallback(() => {
     const expand = allCollapsed;
-    setOpenMap((m) => {
+    openStore.set((m) => {
       const next = { ...m };
       for (const p of Object.keys(folderDefaults)) next[p] = expand;
       return next;
     });
-  }, [allCollapsed, folderDefaults]);
+  }, [allCollapsed, folderDefaults, openStore]);
 
   const handleDragStart = (path: string) => setDragSrc(path);
   const handleDragEnd = () => {
@@ -759,6 +753,51 @@ export function Sidebar(props: Props) {
     // 移入分组：拖到分组中间 = 移动到该分组下
     await props.onMove(src, dst);
   };
+
+  // 树节点回调：全部包成稳定引用，NodeRow（memo）只在自身数据变化时重渲染
+  const evSelect = useEvent((node: TreeNode) => props.onSelect(node));
+  const evNewApi = useEvent((parent: string) => onNewApi(parent));
+  const evNewFolder = useEvent((parent: string) => onNewFolder(parent));
+  const evRename = useEvent((node: TreeNode) => onRename(node));
+  const evDelete = useEvent((node: TreeNode) => onDelete(node));
+  const evEditInfo = useEvent((node: TreeNode) => onEditInfo(node));
+  const evContextMenu = useEvent((e: React.MouseEvent, node: TreeNode) => openMenu(e, node));
+  const evDragStart = useEvent(handleDragStart);
+  const evDragEnd = useEvent(handleDragEnd);
+  const evDragOverTarget = useEvent(handleDragOverTarget);
+  const evDragLeaveTarget = useEvent(handleDragLeaveTarget);
+  const evDropTarget = useEvent(
+    (src: string, dst: string, dstIsFolder: boolean, dropPos: "top" | "bottom" | "inside" | null) =>
+      void handleDropTarget(src, dst, dstIsFolder, dropPos),
+  );
+  const expandFolder = useCallback(
+    (path: string) => {
+      if (openStore.get(path) === true) return;
+      openStore.set((m) => ({ ...m, [path]: true }));
+    },
+    [openStore],
+  );
+  const rowActions = useMemo<RowActions>(
+    () => ({
+      toggleOpen,
+      expand: expandFolder,
+      select: evSelect,
+      newApi: evNewApi,
+      newFolder: evNewFolder,
+      rename: evRename,
+      remove: evDelete,
+      editInfo: evEditInfo,
+      contextMenu: evContextMenu,
+      dragStart: evDragStart,
+      dragEnd: evDragEnd,
+      dragOverTarget: evDragOverTarget,
+      dragLeaveTarget: evDragLeaveTarget,
+      dropTarget: evDropTarget,
+    }),
+    // useEvent 返回的引用恒定，这里只会创建一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [toggleOpen, expandFolder],
+  );
 
   // 右键菜单：点击任意处 / Esc / 滚动时关闭
   useEffect(() => {
@@ -993,34 +1032,16 @@ export function Sidebar(props: Props) {
                 key={child.path}
                 node={child}
                 depth={0}
-                selectedPath={props.selectedPath}
-                openMap={openMap}
-                onToggleOpen={toggleOpen}
-                onSelect={props.onSelect}
-                onNewApi={onNewApi}
-                onNewFolder={onNewFolder}
-                onRename={onRename}
-                onCopy={onCopy}
-                onDelete={onDelete}
-                onToggleDeprecated={onToggleDeprecated}
-                onEditInfo={onEditInfo}
-                onVersions={onVersions}
-                onStats={props.onStats}
-                enableVersion={enableVersion}
-                onContextMenu={openMenu}
-                filter={filter.trim().toLowerCase()}
+                selectedPath={within(props.selectedPath, child.path) ? props.selectedPath : null}
+                openStore={openStore}
+                actions={rowActions}
+                filter={treeFilter}
                 protocolFilters={protocolFilters}
                 methodFilters={methodFilters}
                 depFilter={depFilter}
                 depInherited={false}
-                tree={null}
                 dragSrc={dragSrc}
-                dragOver={dragOver}
-                onDragStart={handleDragStart}
-                onDragEnd={handleDragEnd}
-                onDragOverTarget={handleDragOverTarget}
-                onDragLeaveTarget={handleDragLeaveTarget}
-                onDropTarget={handleDropTarget}
+                dragOver={within(dragOver, child.path) ? dragOver : null}
               />
             ))}
             {!filter.trim() && depFilter === "all" && (
