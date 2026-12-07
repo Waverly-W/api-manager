@@ -1,6 +1,6 @@
 /** Kotlin（OkHttp；OkHttp WebSocket / Java-WebSocket）代码生成 */
 
-import { esc, Req, WsReq } from "./shared";
+import { dqDollar, Req, WsReq } from "./shared";
 export function genKotlin(r: Req): string {
   const out: string[] = [];
   if (r.files.length) {
@@ -15,13 +15,13 @@ export function genKotlin(r: Req): string {
   if (r.body) {
     const contentType = r.bodyKind === "json" ? "application/json; charset=utf-8" : "text/plain; charset=utf-8";
     out.push(`    val mediaType = "${contentType}".toMediaType()`);
-    out.push(`    val body = "${esc(r.body, '"')}".toRequestBody(mediaType)`);
+    out.push(`    val body = ${dqDollar(r.body)}.toRequestBody(mediaType)`);
   }
   out.push("");
   out.push("    val request = Request.Builder()");
-  out.push(`        .url("${esc(r.url, '"')}")`);
+  out.push(`        .url(${dqDollar(r.url)})`);
   for (const h of r.headers) {
-    out.push(`        .header("${esc(h.key, '"')}", "${esc(h.value, '"')}")`);
+    out.push(`        .header(${dqDollar(h.key)}, ${dqDollar(h.value)})`);
   }
   if (r.body) {
     out.push(`        .method("${r.method}", body)`);
@@ -68,14 +68,14 @@ export function genWsKotlinOkhttp(r: WsReq): string {
   out.push("fun main() {");
   out.push("    val client = OkHttpClient()");
   out.push("    val request = Request.Builder()");
-  out.push(`        .url(${JSON.stringify(r.url)})`);
-  for (const h of r.headers) out.push(`        .addHeader(${JSON.stringify(h.key)}, ${JSON.stringify(h.value)})`);
+  out.push(`        .url(${dqDollar(r.url)})`);
+  for (const h of r.headers) out.push(`        .addHeader(${dqDollar(h.key)}, ${dqDollar(h.value)})`);
   out.push("        .build()");
   out.push("");
   out.push("    val ws = client.newWebSocket(request, object : WebSocketListener() {");
   out.push("        override fun onOpen(webSocket: WebSocket, response: Response) {");
   out.push("            println(\">>> 连接成功\")");
-  out.push(`            webSocket.send(${JSON.stringify(r.message || "hello, this is a websocket echo message")})`);
+  out.push(`            webSocket.send(${dqDollar(r.message || "hello, this is a websocket echo message")})`);
   out.push("            println(\">>> 发送完成\")");
   out.push("        }");
   out.push("");
@@ -117,10 +117,10 @@ export function genWsKotlinJavaWebSocket(r: WsReq): string {
   out.push("import java.net.URI");
   out.push("");
   out.push("fun main() {");
-  out.push("    val client = object : WebSocketClient(URI(\"" + r.url + "\")) {");
+  out.push("    val client = object : WebSocketClient(URI(" + dqDollar(r.url) + ")) {");
   out.push("        override fun onOpen(handshakedata: ServerHandshake) {");
   out.push("            println(\">>> 连接成功\")");
-  out.push(`            send(${JSON.stringify(r.message || "hello, this is a websocket echo message")})`);
+  out.push(`            send(${dqDollar(r.message || "hello, this is a websocket echo message")})`);
   out.push("            println(\">>> 发送完成\")");
   out.push("        }");
   out.push("");
@@ -140,7 +140,7 @@ export function genWsKotlinJavaWebSocket(r: WsReq): string {
   out.push("");
   if (r.headers.length) {
     out.push("    // 自定义请求头（握手前设置）");
-    out.push("    val headers = mapOf(" + r.headers.map((h) => `"${h.key}" to "${h.value}"`).join(", ") + ")");
+    out.push("    val headers = mapOf(" + r.headers.map((h) => `${dqDollar(h.key)} to ${dqDollar(h.value)}`).join(", ") + ")");
     out.push("    headers.forEach { (k, v) -> client.addHeader(k, v) }");
     out.push("");
   }

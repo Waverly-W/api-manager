@@ -1,6 +1,6 @@
 /** C（libcurl / libwebsockets / libuv-ws / wslay）代码生成 */
 
-import { esc, parseWsUrl, Req, WsReq } from "./shared";
+import { blockCmt, esc, parseWsUrl, Req, WsReq } from "./shared";
 export function genC(r: Req): string {
   const out: string[] = [];
   if (r.files.length) {
@@ -61,7 +61,7 @@ export function genWsCLibwebsockets(r: WsReq): string {
   out.push(" * 编译: gcc -o ws_client ws_client.c -lwebsockets");
   out.push(" *       （连接 wss:// 时需另链接 OpenSSL: -lssl -lcrypto，并启用下方 wss 两行）");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（通过 LWS_CALLBACK_CLIENT_APPEND_HANDSHAKE_HEADER 回调追加）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（通过 LWS_CALLBACK_CLIENT_APPEND_HANDSHAKE_HEADER 回调追加）`);
   out.push(" */");
   out.push("#include <stdio.h>");
   out.push("#include <string.h>");
@@ -156,7 +156,7 @@ export function genWsCLibuvws(r: WsReq): string {
   out.push(" * 编译: gcc -o ws_client ws_client.c uv_ws.c -I<libuv-ws目录> -luv -lpthread");
   out.push(" *       （将本文件与 libuv-ws 仓库根目录的 uv_ws.c 一起编译）");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（libuv-ws 不支持自定义请求头，请改用 query 参数/Cookie）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（libuv-ws 不支持自定义请求头，请改用 query 参数/Cookie）`);
   out.push(" */");
   out.push("#include <stdio.h>");
   out.push("#include <string.h>");
@@ -205,7 +205,7 @@ export function genWsCWslay(r: WsReq): string {
   out.push(" * 安装: sudo apt install libwslay-dev   (Ubuntu/Debian)");
   out.push(" * 编译: gcc -o ws_client ws_client.c -lwslay");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（已加入下方握手请求）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（已加入下方握手请求）`);
   out.push(" */");
   out.push("#include <stdio.h>");
   out.push("#include <stdint.h>");

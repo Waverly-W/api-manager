@@ -1,6 +1,6 @@
 /** Julia（HTTP.jl / WebSocket.jl）代码生成 */
 
-import { esc, Req, WsReq } from "./shared";
+import { dqDollar, Req, WsReq } from "./shared";
 export function genJulia(r: Req): string {
   const out: string[] = [];
   if (r.files.length) {
@@ -8,16 +8,16 @@ export function genJulia(r: Req): string {
   }
   out.push("using HTTP");
   out.push("");
-  out.push(`url = "${esc(r.url, '"')}"`);
+  out.push(`url = ${dqDollar(r.url)}`);
   if (r.headers.length) {
     out.push("");
     out.push("headers = [");
-    for (const h of r.headers) out.push(`    "${esc(h.key, '"')}" => "${esc(h.value, '"')}",`);
+    for (const h of r.headers) out.push(`    ${dqDollar(h.key)} => ${dqDollar(h.value)},`);
     out.push("]");
   }
   if (r.body) {
     out.push("");
-    out.push(`body = "${esc(r.body, '"')}"`);
+    out.push(`body = ${dqDollar(r.body)}`);
   }
   out.push("");
   const args: string[] = [`"${r.method}"`, "url"];
@@ -40,18 +40,18 @@ export function genWsJulia(r: WsReq): string {
   if (r.headers.length) {
     out.push("# 自定义请求头（握手时发送）");
     out.push("headers = Dict{String,String}(");
-    for (const h of r.headers) out.push(`    ${JSON.stringify(h.key)} => ${JSON.stringify(h.value)},`);
+    for (const h of r.headers) out.push(`    ${dqDollar(h.key)} => ${dqDollar(h.value)},`);
     out.push(")");
   } else {
     out.push("headers = Dict{String,String}()");
   }
   out.push("");
   out.push("# 建立连接（握手完成后回调 do 块，connect 返回后台任务）");
-  out.push(`task = WebSockets.connect(${JSON.stringify(r.url)}, headers) do ws`);
+  out.push(`task = WebSockets.connect(${dqDollar(r.url)}, headers) do ws`);
   out.push("    println(\">>> 连接成功\")");
   out.push("");
   out.push("    # 发送一条文本消息");
-  out.push(`    msg = ${JSON.stringify(r.message || "hello, this is a websocket echo message")}`);
+  out.push(`    msg = ${dqDollar(r.message || "hello, this is a websocket echo message")}`);
   out.push("    send(ws, msg)");
   out.push("    println(\">>> 发送: \", msg)");
   out.push("");

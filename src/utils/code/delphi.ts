@@ -1,6 +1,6 @@
 /** Delphi（Indy TIdHTTP）代码生成 */
 
-import { esc, parseWsUrl, Req, WsReq } from "./shared";
+import { pasStr, parseWsUrl, Req, WsReq } from "./shared";
 export const DELPHI_METHODS: Record<string, string> = {
   GET: "Get",
   POST: "Post",
@@ -32,18 +32,18 @@ export function genDelphi(r: Req): string {
   out.push("  try");
   out.push(`    HTTP.Request.Method := '${r.method}';`);
   for (const h of r.headers) {
-    out.push(`    HTTP.Request.CustomHeaders.AddValue('${esc(h.key, "'")}', '${esc(h.value, "'")}');`);
+    out.push(`    HTTP.Request.CustomHeaders.AddValue(${pasStr(h.key)}, ${pasStr(h.value)});`);
   }
   const m = DELPHI_METHODS[r.method] ?? "Get";
   if (r.body) {
-    out.push(`    Stream := TStringStream.Create('${esc(r.body, "'")}', TEncoding.UTF8);`);
+    out.push(`    Stream := TStringStream.Create(${pasStr(r.body)}, TEncoding.UTF8);`);
     out.push("    try");
-    out.push(`      Resp := HTTP.${m}('${esc(r.url, "'")}', Stream);`);
+    out.push(`      Resp := HTTP.${m}(${pasStr(r.url)}, Stream);`);
     out.push("    finally");
     out.push("      Stream.Free;");
     out.push("    end;");
   } else {
-    out.push(`    Resp := HTTP.${m}('${esc(r.url, "'")}');`);
+    out.push(`    Resp := HTTP.${m}(${pasStr(r.url)});`);
   }
   out.push("    WriteLn(Resp);");
   out.push("  finally");
@@ -90,18 +90,18 @@ export function genWsDelphiIndy(r: WsReq): string {
   out.push("begin");
   out.push("  WS := TIdWebSocketClient.Create(nil);");
   out.push("  try");
-  out.push("    WS.Host := '" + esc(u.host, "'") + "';");
+  out.push("    WS.Host := " + pasStr(u.host) + ";");
   out.push("    WS.Port := " + u.port + ";");
-  out.push("    WS.Path := '" + esc(u.path, "'") + "';");
+  out.push("    WS.Path := " + pasStr(u.path) + ";");
   out.push("    WS.Scheme := '" + u.scheme + "';");
   out.push("    WS.Origin := '';");
   for (const h of r.headers) {
-    out.push("    WS.CustomHeaders.AddValue('" + esc(h.key, "'") + "', '" + esc(h.value, "'") + "');");
+    out.push("    WS.CustomHeaders.AddValue(" + pasStr(h.key) + ", " + pasStr(h.value) + ");");
   }
   out.push("");
   out.push("    WS.Connect;");
   out.push("    WriteLn('>>> 连接成功');");
-  out.push("    WS.SendText('" + esc(r.message || "hello, this is a websocket echo message", "'") + "');");
+  out.push("    WS.SendText(" + pasStr(r.message || "hello, this is a websocket echo message") + ");");
   out.push("    WriteLn('>>> 发送完成');");
   out.push("");
   out.push("    Msg := WS.Receive;");
@@ -137,15 +137,15 @@ export function genWsDelphiSynapse(r: WsReq): string {
   out.push("begin");
   out.push("  WS := TWebsocketClient.Create;");
   out.push("  try");
-  out.push("    WS.URL := '" + esc(r.url, "'") + "';");
+  out.push("    WS.URL := " + pasStr(r.url) + ";");
   out.push("    WS.Protocol := 'echo';");
   for (const h of r.headers) {
-    out.push("    WS.Headers.Add('" + esc(h.key, "'") + "', '" + esc(h.value, "'") + "');");
+    out.push("    WS.Headers.Add(" + pasStr(h.key) + ", " + pasStr(h.value) + ");");
   }
   out.push("");
   out.push("    WS.Connect;");
   out.push("    WriteLn('>>> 连接成功');");
-  out.push("    WS.Send('" + esc(r.message || "hello, this is a websocket echo message", "'") + "');");
+  out.push("    WS.Send(" + pasStr(r.message || "hello, this is a websocket echo message") + ");");
   out.push("    WriteLn('>>> 发送完成');");
   out.push("");
   out.push("    Msg := WS.Receive;");
@@ -181,14 +181,14 @@ export function genWsDelphiWebsocket4Delphi(r: WsReq): string {
   out.push("begin");
   out.push("  WS := TWSWebSocketClient.Create(nil);");
   out.push("  try");
-  out.push("    WS.URL := '" + esc(r.url, "'") + "';");
+  out.push("    WS.URL := " + pasStr(r.url) + ";");
   for (const h of r.headers) {
-    out.push("    WS.Headers.AddValue('" + esc(h.key, "'") + "', '" + esc(h.value, "'") + "');");
+    out.push("    WS.Headers.AddValue(" + pasStr(h.key) + ", " + pasStr(h.value) + ");");
   }
   out.push("");
   out.push("    WS.Connect;");
   out.push("    WriteLn('>>> 连接成功');");
-  out.push("    WS.SendText('" + esc(r.message || "hello, this is a websocket echo message", "'") + "');");
+  out.push("    WS.SendText(" + pasStr(r.message || "hello, this is a websocket echo message") + ");");
   out.push("    WriteLn('>>> 发送完成');");
   out.push("");
   out.push("    Msg := WS.ReceiveText;");

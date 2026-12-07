@@ -1,6 +1,6 @@
 /** Ruby（net/http；faye-websocket / websocket-ruby / Sinatra / ActionCable）代码生成 */
 
-import { esc, parseWsUrl, Req, WsReq } from "./shared";
+import { sqLit, parseWsUrl, Req, WsReq } from "./shared";
 export const RUBY_CLASSES: Record<string, string> = {
   GET: "Net::HTTP::Get",
   POST: "Net::HTTP::Post",
@@ -20,16 +20,16 @@ export function genRuby(r: Req): string {
   out.push("require 'uri'");
   if (r.bodyKind === "json") out.push("require 'json'");
   out.push("");
-  out.push(`uri = URI.parse("${esc(r.url, '"')}")`);
+  out.push(`uri = URI.parse(${sqLit(r.url)})`);
   out.push("http = Net::HTTP.new(uri.host, uri.port)");
   out.push("http.use_ssl = uri.scheme == 'https'");
   out.push("");
   out.push(`request = ${RUBY_CLASSES[r.method] ?? "Net::HTTP::Get"}.new(uri.request_uri)`);
   for (const h of r.headers) {
-    out.push(`request['${esc(h.key, "'")}'] = '${esc(h.value, "'")}'`);
+    out.push(`request[${sqLit(h.key)}] = ${sqLit(h.value)}`);
   }
   if (r.body) {
-    out.push(`request.body = '${esc(r.body, "'")}'`);
+    out.push(`request.body = ${sqLit(r.body)}`);
     out.push(`request.content_type = '${r.bodyKind === "json" ? "application/json" : "text/plain"}'`);
   }
   out.push("");
@@ -64,15 +64,15 @@ export function genWsRubyFaye(r: WsReq): string {
   out.push("");
   out.push("EM.run do");
   if (r.headers.length) {
-    out.push(`  ws = Faye::WebSocket::Client.new(${JSON.stringify(r.url)}, [], headers: {`);
-    for (const h of r.headers) out.push(`    ${JSON.stringify(h.key)} => ${JSON.stringify(h.value)},`);
+    out.push(`  ws = Faye::WebSocket::Client.new(${sqLit(r.url)}, [], headers: {`);
+    for (const h of r.headers) out.push(`    ${sqLit(h.key)} => ${sqLit(h.value)},`);
     out.push("  })");
   } else {
-    out.push(`  ws = Faye::WebSocket::Client.new(${JSON.stringify(r.url)})`);
+    out.push(`  ws = Faye::WebSocket::Client.new(${sqLit(r.url)})`);
   }
   out.push("");
   out.push("  ws.on :open do |_event|");
-  out.push(`    msg = ${JSON.stringify(r.message || "hello, this is a websocket echo message")}`);
+  out.push(`    msg = ${sqLit(r.message || "hello, this is a websocket echo message")}`);
   out.push("    puts \">>> 发送: #{msg}\"");
   out.push("    ws.send(msg)");
   out.push("  end");
@@ -105,9 +105,9 @@ export function genWsRubyWebsocket(r: WsReq): string {
   out.push("require 'socket'");
   out.push("require 'websocket'");
   out.push("");
-  out.push(`host = ${JSON.stringify(u.host)}`);
+  out.push(`host = ${sqLit(u.host)}`);
   out.push(`port = ${u.port}`);
-  out.push(`url = ${JSON.stringify(r.url)}`);
+  out.push(`url = ${sqLit(r.url)}`);
   out.push("");
   out.push("# 1. 建立 TCP 连接");
   out.push("socket = TCPSocket.new(host, port)");
@@ -115,7 +115,7 @@ export function genWsRubyWebsocket(r: WsReq): string {
   out.push("# 2. HTTP Upgrade 握手");
   if (r.headers.length) {
     out.push("handshake = WebSocket::ClientHandshake.new(url: url, headers: {");
-    for (const h of r.headers) out.push(`  ${JSON.stringify(h.key)} => ${JSON.stringify(h.value)},`);
+    for (const h of r.headers) out.push(`  ${sqLit(h.key)} => ${sqLit(h.value)},`);
     out.push("})");
   } else {
     out.push("handshake = WebSocket::ClientHandshake.new(url: url)");
@@ -131,7 +131,7 @@ export function genWsRubyWebsocket(r: WsReq): string {
   out.push("puts \">>> 握手成功\"");
   out.push("");
   out.push("# 3. 发送一条文本消息");
-  out.push(`msg = ${JSON.stringify(r.message || "hello, this is a websocket echo message")}`);
+  out.push(`msg = ${sqLit(r.message || "hello, this is a websocket echo message")}`);
   out.push("frame = WebSocket::Frame::Outgoing::Client.new(version: handshake.version, data: msg, type: :text).to_s");
   out.push("socket.write(frame)");
   out.push("puts \">>> 发送: #{msg}\"");
@@ -168,7 +168,7 @@ export function genWsRubySinatra(r: WsReq): string {
   out.push("set :server, :puma");
   out.push("Faye::WebSocket.load_adapter('puma')");
   out.push("");
-  out.push(`get ${JSON.stringify(endpoint)} do`);
+  out.push(`get ${sqLit(endpoint)} do`);
   out.push("  if Faye::WebSocket.websocket?(request.env)");
   out.push("    ws = Faye::WebSocket.new(request.env, [], ping: 15)");
   out.push("");
@@ -206,7 +206,7 @@ export function genWsRubyActionCable(r: WsReq): string {
   out.push("# ==== 服务端: app/channels/echo_channel.rb ====");
   out.push("class EchoChannel < ApplicationCable::Channel");
   out.push("  def subscribed");
-  out.push(`    stream_from ${JSON.stringify("echo_channel")}`);
+  out.push(`    stream_from ${sqLit("echo_channel")}`);
   out.push("  end");
   out.push("");
   out.push("  def echo(data)");

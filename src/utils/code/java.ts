@@ -165,7 +165,8 @@ export function genJavaRetrofit2(r: Req): string {
   out.push("        ApiService service = retrofit.create(ApiService.class);");
   const callArgs: string[] = [];
   for (const h of r.headers) callArgs.push(JSON.stringify(h.value));
-  if (r.body) callArgs.push(r.bodyKind === "json" ? r.body : JSON.stringify(r.body));
+  // @Body String：JSON 也要作为 Java 字符串字面量传入，直接内联 JSON 文本不是合法 Java 表达式
+  if (r.body) callArgs.push(JSON.stringify(r.body));
   out.push(`        Call<String> call = service.request(${callArgs.join(", ")});`);
   out.push("        Response<String> response = call.execute();");
   out.push("        System.out.println(response.body());");

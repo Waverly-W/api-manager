@@ -69,7 +69,11 @@ function header(r: NetReq, comment = "//"): string {
     `${comment} ${r.protocol.toUpperCase()} ${r.host}:${r.port}（超时 ${r.timeoutMs} ms）`,
     `${comment} 报文 ${r.size} 字节：${r.hex || "(空)"}`,
   ];
-  if (r.text.trim()) lines.push(`${comment} 文本预览：${r.text}`);
+  // 文本预览里的换行 / 制表符写成可见的 \r \n \t，否则换行后的内容会逃出注释成为代码
+  if (r.text.trim()) {
+    const preview = r.text.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t");
+    lines.push(`${comment} 文本预览：${preview}`);
+  }
   for (const e of r.errors) lines.push(`${comment} ⚠ ${t(e.key, e.params)}`);
   return lines.join("\n");
 }

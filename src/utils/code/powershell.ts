@@ -1,27 +1,28 @@
 /** PowerShell（Invoke-RestMethod / ClientWebSocket）代码生成 */
 
-import { esc, Req, WsReq } from "./shared";
+import { psQuote as ps, Req, WsReq } from "./shared";
+// 用户数据一律使用单引号字面量：单引号串内 $ / ` / " 都不会被求值，' 写成 ''
 export function genPowershell(r: Req): string {
   const out: string[] = [];
   if (r.headers.length) {
     out.push("$headers = @{");
-    for (const h of r.headers) out.push(`    "${esc(h.key, '"')}" = "${esc(h.value, '"')}"`);
+    for (const h of r.headers) out.push(`    ${ps(h.key)} = ${ps(h.value)}`);
     out.push("}");
   }
   if (r.body) {
     out.push("");
-    out.push(`$body = '${esc(r.body, "'")}'`);
+    out.push(`$body = ${ps(r.body)}`);
   }
   if (r.files.length) {
     out.push("");
     out.push("# 文件上传（PowerShell 7+）：使用 -Form 参数");
     out.push("$form = @{");
-    for (const t of r.formText) out.push(`    "${esc(t.key, '"')}" = "${esc(t.value, '"')}"`);
-    for (const f of r.files) out.push(`    "${esc(f.key, '"')}" = Get-Item "${esc(f.path, '"')}"`);
+    for (const t of r.formText) out.push(`    ${ps(t.key)} = ${ps(t.value)}`);
+    for (const f of r.files) out.push(`    ${ps(f.key)} = Get-Item -LiteralPath ${ps(f.path)}`);
     out.push("}");
   }
   out.push("");
-  const args: string[] = [`-Uri "${esc(r.url, '"')}"`, `-Method ${r.method}`];
+  const args: string[] = [`-Uri ${ps(r.url)}`, `-Method ${r.method}`];
   if (r.headers.length) args.push("-Headers $headers");
   if (r.files.length) args.push("-Form $form");
   else if (r.body) args.push("-Body $body");
@@ -32,7 +33,6 @@ export function genPowershell(r: Req): string {
 }
 
 export function genWsPowershell(r: WsReq): string {
-  const ps = (s: string) => "'" + s.replace(/'/g, "''") + "'";
   const out: string[] = [];
   out.push("# WebSocket 客户端示例（System.Net.WebSockets.ClientWebSocket：.NET 原生，PowerShell 5.1 / PowerShell 7+，推荐）");
   out.push("# 官网: https://learn.microsoft.com/dotnet/api/system.net.websockets.clientwebsocket");

@@ -10,7 +10,7 @@
  * 其余语言给出等价命令行提示（避免编造不存在的客户端库用法）。
  */
 import { ApiFile, MqConfig, MqKind, emptyMq, mqKindLabel } from "../../types";
-import { CodeLang, CodeLibOption } from "./shared";
+import { CodeLang, CodeLibOption, dqDollar, sqLit } from "./shared";
 
 /** 代码生成方向：生产 / 消费 */
 export type MqDirection = "produce" | "consume";
@@ -61,7 +61,7 @@ export function buildMqReq(api: ApiFile): MqReq {
 
 // ---------------------------------------------------------------- 通用工具
 
-/** JSON 风格字符串字面量（Python / JS / Java / Go / C# / PHP / Ruby / Kotlin 等均可直接使用） */
+/** JSON 风格字符串字面量（Python / JS / Java / Go / C# 等）；PHP / Ruby 用 sqLit，Kotlin 用 dqDollar（避免 $ / #{} 插值） */
 const j = (s: string) => JSON.stringify(s);
 /** 单引号壳命令行参数（Bash 用） */
 const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -499,7 +499,7 @@ function genJs(r: MqReq, dir: MqDirection): string {
 /** Kotlin 版本：与 Java 使用同一套客户端库，仅语法不同 */
 function genKotlin(r: MqReq, dir: MqDirection): string {
   const produce = dir === "produce";
-  const body = j(r.body);
+  const body = dqDollar(r.body);
   switch (r.kind) {
     case "kafka":
       return produce
@@ -1277,7 +1277,7 @@ function genCsharp(r: MqReq, dir: MqDirection): string {
 
 function genPhp(r: MqReq, dir: MqDirection): string {
   const produce = dir === "produce";
-  const body = j(r.body);
+  const body = sqLit(r.body);
   switch (r.kind) {
     case "kafka":
       return produce
@@ -1433,7 +1433,7 @@ function genPhp(r: MqReq, dir: MqDirection): string {
 
 function genRuby(r: MqReq, dir: MqDirection): string {
   const produce = dir === "produce";
-  const body = j(r.body);
+  const body = sqLit(r.body);
   switch (r.kind) {
     case "kafka":
       return produce
@@ -1649,7 +1649,7 @@ function mqttKotlin(r: MqReq, dir: MqDirection): string {
         "fun main() {",
         `    val client = MqttClient("tcp://${r.target}", MqttClient.generateClientId())`,
         "    client.connect()",
-        `    client.publish("${r.topic}", MqttMessage(${j(r.body)}.toByteArray()).apply { qos = 1 })`,
+        `    client.publish("${r.topic}", MqttMessage(${dqDollar(r.body)}.toByteArray()).apply { qos = 1 })`,
         "    client.disconnect()",
         "}",
       ].join("\n")
@@ -1821,7 +1821,7 @@ function mqttPhp(r: MqReq, dir: MqDirection): string {
         `// ${mqttNote(r)}`,
         `$client = new MqttClient("${r.host}", ${r.port}, "api-manager");`,
         "$client->connect((new ConnectionSettings())->setKeepAliveInterval(30));",
-        `$client->publish("${r.topic}", ${j(r.body)}, 1);`,
+        `$client->publish("${r.topic}", ${sqLit(r.body)}, 1);`,
         "$client->disconnect();",
       ].join("\n")
     : [
@@ -1848,7 +1848,7 @@ function mqttRuby(r: MqReq, dir: MqDirection): string {
         "",
         `# ${mqttNote(r)}`,
         `MQTT::Client.connect(host: "${r.host}", port: ${r.port}) do |client|`,
-        `  client.publish("${r.topic}", ${j(r.body)}, qos: 1)`,
+        `  client.publish("${r.topic}", ${sqLit(r.body)}, qos: 1)`,
         "end",
       ].join("\n")
     : [
@@ -2002,7 +2002,7 @@ function pulsarKotlin(r: MqReq, dir: MqDirection): string {
         `        .topic("${topic}")`,
         "        .create()",
         "        .use { producer ->",
-        `            producer.send(${j(r.body)}.toByteArray())`,
+        `            producer.send(${dqDollar(r.body)}.toByteArray())`,
         "        }",
         "    client.close()",
         "}",
@@ -2288,7 +2288,7 @@ function natsKotlin(r: MqReq, dir: MqDirection): string {
         `// ${natsNote(r)}`,
         "fun main() {",
         `    Nats.connect("nats://${r.target}").use { nc ->`,
-        `        nc.publish("${r.topic}", ${j(r.body)}.toByteArray())`,
+        `        nc.publish("${r.topic}", ${dqDollar(r.body)}.toByteArray())`,
         "        nc.flush(Duration.ofSeconds(3))",
         "    }",
         "}",
@@ -2399,7 +2399,7 @@ function natsPhp(r: MqReq, dir: MqDirection): string {
         "",
         `// ${natsNote(r)}`,
         `$client = new Client(["host" => "${r.host}", "port" => ${r.port}]);`,
-        `$client->publish("${r.topic}", ${j(r.body)});`,
+        `$client->publish("${r.topic}", ${sqLit(r.body)});`,
       ].join("\n")
     : [
         "<?php",
@@ -2423,7 +2423,7 @@ function natsRuby(r: MqReq, dir: MqDirection): string {
         "",
         `# ${natsNote(r)}`,
         `nc = NATS.connect("nats://${r.target}")`,
-        `nc.publish("${r.topic}", ${j(r.body)})`,
+        `nc.publish("${r.topic}", ${sqLit(r.body)})`,
         "nc.flush",
         "nc.close",
       ].join("\n")

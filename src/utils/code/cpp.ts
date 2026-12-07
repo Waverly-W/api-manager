@@ -1,6 +1,6 @@
 /** C++（libcurl / Boost.Beast / libwebsockets / uWebSockets / Qt）代码生成 */
 
-import { esc, parseWsUrl, Req, WsReq } from "./shared";
+import { blockCmt, esc, parseWsUrl, Req, WsReq } from "./shared";
 export function genCpp(r: Req): string {
   const out: string[] = [];
   if (r.files.length) {
@@ -65,7 +65,7 @@ export function genWsCppBeast(r: WsReq): string {
   out.push(" *       （或 CMake: find_package(Boost) / find_package(Threads)）");
   out.push(" *       （wss:// 需改用 ssl::stream<tcp::socket> 并链接 OpenSSL）");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（通过 set_option(decorator) 设置）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（通过 set_option(decorator) 设置）`);
   out.push(" */");
   out.push("#include <boost/beast/core.hpp>");
   out.push("#include <boost/beast/websocket.hpp>");
@@ -130,7 +130,7 @@ export function genWsCppLibwebsockets(r: WsReq): string {
   out.push(" * 编译: g++ -std=c++17 -o ws_client ws_client.cpp -lwebsockets");
   out.push(" *       （连接 wss:// 时需另链接 OpenSSL: -lssl -lcrypto，并启用下方 wss 两行）");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（通过 LWS_CALLBACK_CLIENT_APPEND_HANDSHAKE_HEADER 回调追加）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（通过 LWS_CALLBACK_CLIENT_APPEND_HANDSHAKE_HEADER 回调追加）`);
   out.push(" */");
   out.push("#include <cstdio>");
   out.push("#include <cstring>");
@@ -225,7 +225,7 @@ export function genWsCppUwebsockets(r: WsReq): string {
   out.push(" * 编译: g++ -std=c++17 -IuWebSockets/src -IuSockets/src \\");
   out.push(" *       ws_client.cpp uSockets/src/uSockets.c -lpthread -o ws_client");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（uWS 客户端暂不支持自定义请求头，请改用 query 参数）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（uWS 客户端暂不支持自定义请求头，请改用 query 参数）`);
   out.push(" */");
   out.push("#include <App.h>");
   out.push("#include <iostream>");
@@ -267,7 +267,7 @@ export function genWsCppQt(r: WsReq): string {
   out.push(" *       $(pkg-config --cflags --libs Qt6WebSockets Qt6Core)");
   out.push(" *       （或 CMake: find_package(Qt6 COMPONENTS WebSockets Core)）");
   out.push(" *");
-  for (const h of r.headers) out.push(` * 请求头: ${h.key}: ${h.value}（通过 setRequestHeaders 设置）`);
+  for (const h of r.headers) out.push(` * 请求头: ${blockCmt(`${h.key}: ${h.value}`)}（通过 setRequestHeaders 设置）`);
   out.push(" */");
   out.push("#include <QCoreApplication>");
   out.push("#include <QWebSocket>");

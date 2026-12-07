@@ -1,7 +1,7 @@
 /**
  * 解析 curl 命令字符串 → http 接口字段。
  * 支持：-X/--request、-H/--header、-d/--data/--data-raw/--data-binary、
- *      --data-urlencode、-F/--form、-u/--user、-G/--get、URL 内 query 参数。
+ *      --data-urlencode、-F/--form、--form-string、-u/--user、-G/--get、URL 内 query 参数。
  * 引号：单引号、双引号（含 \" 转义）、反斜杠行尾续行。
  */
 import { KeyValue } from "../types";
@@ -115,7 +115,7 @@ export function parseCurl(cmd: string): CurlParseResult {
       tok === "--data-binary" || tok === "--data-urlencode"
     ) {
       dataParts.push(takeValue(tok));
-    } else if (tok === "-F" || tok === "--form") {
+    } else if (tok === "-F" || tok === "--form" || tok === "--form-string") {
       const fv = takeValue(tok);
       const eq = fv.indexOf("=");
       if (eq >= 0) formParts.push([fv.slice(0, eq).trim(), fv.slice(eq + 1)]);

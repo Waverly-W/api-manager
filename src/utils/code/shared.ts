@@ -204,6 +204,64 @@ export function esc(s: string, q: string): string {
     .replace(/\t/g, "\\t");
 }
 
+/** POSIX shell 单引号字面量：'...'，内部的 ' 写成 '\'' ，其余字符（$ ` \ 换行等）均不展开 */
+export function shQuote(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * PHP / Perl / Ruby 单引号字面量：只需转义 \ 与 '，换行等字符原样保留
+ * （这些语言的单引号串不解释 \n，也不做 $ / @ / #{} 插值）
+ */
+export function sqLit(s: string): string {
+  return `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+}
+
+/** PowerShell 单引号字面量：' （含 ‘ ’ ‚ ‛ 这几个 PowerShell 也视为单引号的字符）写两次，其余原样，不做 $ / ` 求值 */
+export function psQuote(s: string): string {
+  return `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
+}
+
+/** Kotlin / Julia 双引号字面量：C 风格转义基础上再转义 $（这两种语言在双引号串中做 $ 插值） */
+export function dqDollar(s: string): string {
+  return `"${esc(s, '"').replace(/\$/g, "\\$")}"`;
+}
+
+/** Pascal / Delphi 字符串字面量：' 写成 ''，控制字符（换行等）写成 #13#10 形式拼接 */
+export function pasStr(s: string): string {
+  if (!s) return "''";
+  let out = "";
+  let inQuote = false;
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (c < 32) {
+      if (inQuote) {
+        out += "'";
+        inQuote = false;
+      }
+      out += `#${c}`;
+    } else {
+      if (!inQuote) {
+        out += "'";
+        inQuote = true;
+      }
+      out += ch === "'" ? "''" : ch;
+    }
+  }
+  if (inQuote) out += "'";
+  return out;
+}
+
+/** 放进 C 风格块注释（/* ... *\/）中的文本：避免 *\/ 提前结束注释、换行逃出注释 */
+export function blockCmt(s: string): string {
+  return s.replace(/\*\//g, "*\\/").replace(/[\r\n]+/g, " ");
+}
+
+/** 放进行注释（# / //）中的文本：换行替换为空格，避免后续内容逃出注释成为代码 */
+export function lineCmt(s: string): string {
+  return s.replace(/[\r\n]+/g, " ");
+}
+
 export interface Req {
   method: string;
   url: string;
@@ -249,7 +307,8 @@ export function buildReq(api: ApiFile, baseUrl: string): Req {
     files = fileRows.map((r) => ({ key: r.key, path: r.value }));
     formText = textRows.map((r) => ({ key: r.key, value: r.value }));
     if (formText.length) {
-      body = formText.map((r) => `${r.key}=${r.value}`).join("&");
+      // 与实际发送（useRequests）一致：key / value 均做 URL 编码（保留 {{变量}} 占位符）
+      body = formText.map((r) => `${encValue(r.key)}=${encValue(r.value)}`).join("&");
       bodyKind = "text";
     }
   }

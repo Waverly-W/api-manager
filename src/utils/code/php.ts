@@ -1,27 +1,27 @@
 /** PHP（cURL / PECL / Snoopy / Guzzle；Swoole / Ratchet）代码生成 */
 
-import { esc, parseWsUrl, Req, WsReq } from "./shared";
+import { sqLit, parseWsUrl, Req, WsReq } from "./shared";
 export function genPhp(r: Req): string {
   const out: string[] = [];
   out.push("<?php");
   out.push("");
-  out.push(`$url = '${esc(r.url, "'")}';`);
+  out.push(`$url = ${sqLit(r.url)};`);
   if (r.headers.length) {
     out.push("");
     out.push("$headers = [");
-    for (const h of r.headers) out.push(`    '${esc(`${h.key}: ${h.value}`, "'")}',`);
+    for (const h of r.headers) out.push(`    ${sqLit(`${h.key}: ${h.value}`)},`);
     out.push("];");
   }
   if (r.files.length) {
     out.push("");
     out.push("// 文件上传（multipart/form-data）：文本字段与 CURLFile 文件混用");
     out.push("$postData = [");
-    for (const t of r.formText) out.push(`    '${esc(t.key, "'")}' => '${esc(t.value, "'")}',`);
-    for (const f of r.files) out.push(`    '${esc(f.key, "'")}' => new CURLFile('${esc(f.path, "'")}'),`);
+    for (const t of r.formText) out.push(`    ${sqLit(t.key)} => ${sqLit(t.value)},`);
+    for (const f of r.files) out.push(`    ${sqLit(f.key)} => new CURLFile(${sqLit(f.path)}),`);
     out.push("];");
   } else if (r.body) {
     out.push("");
-    out.push(`$body = '${esc(r.body, "'")}';`);
+    out.push(`$body = ${sqLit(r.body)};`);
   }
   out.push("");
   out.push("$ch = curl_init($url);");
@@ -47,18 +47,18 @@ export function genPhpPecl(r: Req): string {
   out.push("<?php");
   out.push("");
   out.push("$client = new http\\Client;");
-  out.push(`$request = new http\\Client\\Request("${r.method}", '${esc(r.url, "'")}');`);
+  out.push(`$request = new http\\Client\\Request("${r.method}", ${sqLit(r.url)});`);
   if (r.headers.length || r.bodyKind === "json") {
     out.push("$request->setOptions([");
     out.push("    'headers' => [");
-    for (const h of r.headers) out.push(`        '${esc(h.key, "'")}' => '${esc(h.value, "'")}',`);
+    for (const h of r.headers) out.push(`        ${sqLit(h.key)} => ${sqLit(h.value)},`);
     if (r.bodyKind === "json" && !r.headers.some((h) => h.key.toLowerCase() === "content-type")) {
       out.push("        'Content-Type' => 'application/json',");
     }
     out.push("    ],");
     out.push("]);");
   }
-  if (r.body) out.push(`$request->setBody('${esc(r.body, "'")}');`);
+  if (r.body) out.push(`$request->setBody(${sqLit(r.body)});`);
   out.push("$client->enqueue($request)->send();");
   out.push("$response = $request->getResponse();");
   out.push("");
@@ -76,7 +76,7 @@ export function genPhpSnoopy(r: Req): string {
   out.push("$snoopy = new Snoopy;");
   if (r.headers.length || r.bodyKind === "json") {
     out.push("$snoopy->rawheaders = [");
-    for (const h of r.headers) out.push(`    '${esc(h.key, "'")}' => '${esc(h.value, "'")}',`);
+    for (const h of r.headers) out.push(`    ${sqLit(h.key)} => ${sqLit(h.value)},`);
     if (r.bodyKind === "json" && !r.headers.some((h) => h.key.toLowerCase() === "content-type")) {
       out.push("    'Content-Type' => 'application/json',");
     }
@@ -85,9 +85,9 @@ export function genPhpSnoopy(r: Req): string {
   if (r.files.length) {
     out.push("// 注意：Snoopy 不支持 multipart 文件上传，请改用 cURL / Guzzle");
   } else if (r.body) {
-    out.push(`$snoopy->submit('${esc(r.url, "'")}', ['payload' => '${esc(r.body, "'")}']);`);
+    out.push(`$snoopy->submit(${sqLit(r.url)}, ['payload' => ${sqLit(r.body)}]);`);
   } else {
-    out.push(`$snoopy->fetch('${esc(r.url, "'")}');`);
+    out.push(`$snoopy->fetch(${sqLit(r.url)});`);
   }
   out.push("");
   out.push('echo $snoopy->status . "\\n";');
@@ -107,7 +107,7 @@ export function genPhpGuzzle(r: Req): string {
   out.push("$options = [");
   if (r.headers.length || (r.bodyKind === "json" && !r.headers.some((h) => h.key.toLowerCase() === "content-type"))) {
     out.push("    'headers' => [");
-    for (const h of r.headers) out.push(`        '${esc(h.key, "'")}' => '${esc(h.value, "'")}',`);
+    for (const h of r.headers) out.push(`        ${sqLit(h.key)} => ${sqLit(h.value)},`);
     if (r.bodyKind === "json" && !r.headers.some((h) => h.key.toLowerCase() === "content-type")) {
       out.push("        'Content-Type' => 'application/json',");
     }
@@ -116,14 +116,14 @@ export function genPhpGuzzle(r: Req): string {
   if (r.files.length) {
     out.push("    // 文件上传（multipart）");
     out.push("    'multipart' => [");
-    for (const t of r.formText) out.push(`        ['name' => '${esc(t.key, "'")}', 'contents' => '${esc(t.value, "'")}'],`);
-    for (const f of r.files) out.push(`        ['name' => '${esc(f.key, "'")}', 'contents' => fopen('${esc(f.path, "'")}', 'r')],`);
+    for (const t of r.formText) out.push(`        ['name' => ${sqLit(t.key)}, 'contents' => ${sqLit(t.value)}],`);
+    for (const f of r.files) out.push(`        ['name' => ${sqLit(f.key)}, 'contents' => fopen(${sqLit(f.path)}, 'r')],`);
     out.push("    ],");
   } else if (r.body) {
-    out.push(`    'body' => '${esc(r.body, "'")}',`);
+    out.push(`    'body' => ${sqLit(r.body)},`);
   }
   out.push("];");
-  out.push(`$response = $client->request('${r.method}', '${esc(r.url, "'")}', $options);`);
+  out.push(`$response = $client->request('${r.method}', ${sqLit(r.url)}, $options);`);
   out.push("");
   out.push('echo $response->getStatusCode() . "\\n";');
   out.push("echo $response->getBody();");
@@ -153,17 +153,17 @@ export function genWsPhpSwoole(r: WsReq): string {
   out.push(" * 运行: php ws_client.php");
   out.push(" */");
   out.push("Co\\run(function () {");
-  out.push(`    $client = new Swoole\\WebSocket\\Client(${JSON.stringify(u.host)}, ${u.port}, ${JSON.stringify(u.path)});`);
+  out.push(`    $client = new Swoole\\WebSocket\\Client(${sqLit(u.host)}, ${u.port}, ${sqLit(u.path)});`);
   out.push("    // 使用 OpenSwoole 时改为：");
-  out.push(`    // $client = new OpenSwoole\\WebSocket\\Client(${JSON.stringify(u.host)}, ${u.port}, ${JSON.stringify(u.path)});`);
+  out.push(`    // $client = new OpenSwoole\\WebSocket\\Client(${sqLit(u.host)}, ${u.port}, ${sqLit(u.path)});`);
   if (r.headers.length) {
     out.push("    $client->setHeaders([");
-    for (const h of r.headers) out.push(`        ${JSON.stringify(h.key)} => ${JSON.stringify(h.value)},`);
+    for (const h of r.headers) out.push(`        ${sqLit(h.key)} => ${sqLit(h.value)},`);
     out.push("    ]);");
   }
   out.push("");
   out.push("    $client->on('open', function (Swoole\\WebSocket\\Client $client) {");
-  out.push(`        $msg = ${JSON.stringify(r.message || "hello, this is a websocket echo message")};`);
+  out.push(`        $msg = ${sqLit(r.message || "hello, this is a websocket echo message")};`);
   out.push("        echo '>>> 发送: ' . $msg . PHP_EOL;");
   out.push("        $client->push($msg);");
   out.push("    });");
@@ -210,10 +210,10 @@ export function genWsPhpRatchet(r: WsReq): string {
   out.push("$loop = Loop::get();");
   out.push("$connector = new Connector($loop);");
   out.push("");
-  out.push(`$connector(${JSON.stringify(r.url)}, [], [`);
-  for (const h of r.headers) out.push(`    ${JSON.stringify(h.key)} => ${JSON.stringify(h.value)},`);
+  out.push(`$connector(${sqLit(r.url)}, [], [`);
+  for (const h of r.headers) out.push(`    ${sqLit(h.key)} => ${sqLit(h.value)},`);
   out.push("])->then(function (WebSocket $conn) {");
-  out.push(`    $msg = ${JSON.stringify(r.message || "hello, this is a websocket echo message")};`);
+  out.push(`    $msg = ${sqLit(r.message || "hello, this is a websocket echo message")};`);
   out.push("    echo '>>> 发送: ' . $msg . PHP_EOL;");
   out.push("    $conn->send($msg);");
   out.push("");

@@ -10,7 +10,7 @@
 import { ApiFile, PacketField } from "../../types";
 import { KIND_LABELS, encodeValue, lengthFieldIndex } from "../packet";
 import { t } from "../../i18n";
-import { CodeLang } from "./shared";
+import { CodeLang, lineCmt } from "./shared";
 
 /** 各语言的代码生成原语 */
 export interface NetPackOps {
@@ -68,7 +68,7 @@ const lenVarName = (name: string) => `n_${name}`;
 function fieldComment(f: PacketField, extra?: string): string {
   const bytes = f.kind === "varlen" ? "" : ` ${Math.max(0, Math.floor(f.bytes || 0))}B`;
   const parts = [`${t(KIND_LABELS[f.kind])}${bytes}`];
-  if (f.description.trim()) parts.push(f.description.trim());
+  if (f.description.trim()) parts.push(lineCmt(f.description.trim()));
   if (extra) parts.push(extra);
   return parts.join(" · ");
 }
