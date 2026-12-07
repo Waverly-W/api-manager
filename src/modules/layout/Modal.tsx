@@ -1,7 +1,10 @@
 import { ReactNode, useEffect } from "react";
+import { Icon, IconName } from "../../components/Icon";
 
 interface ModalProps {
-  title: string;
+  title: ReactNode;
+  /** 标题前的图标（替代原先拼在标题字符串里的 emoji） */
+  icon?: IconName;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -11,7 +14,7 @@ interface ModalProps {
   noContextMenu?: boolean;
 }
 
-export function Modal({ title, onClose, children, footer, className, maskClassName, noContextMenu }: ModalProps) {
+export function Modal({ title, icon, onClose, children, footer, className, maskClassName, noContextMenu }: ModalProps) {
   // 按 ESC 关闭弹窗（快捷键录制中不关闭，交给录制逻辑取消）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -38,11 +41,15 @@ export function Modal({ title, onClose, children, footer, className, maskClassNa
             }
           : undefined
       }
-    >      <div className={`modal${className ? " " + className : ""}`}>
+    >
+      <div className={`modal${className ? " " + className : ""}`} role="dialog" aria-modal="true">
         <div className="modal-head">
-          <span>{title}</span>
-          <button className="modal-close" onClick={onClose}>
-            ✕
+          <span className="modal-title">
+            {icon && <Icon name={icon} />}
+            {title}
+          </span>
+          <button className="modal-close" onClick={onClose} aria-label="Close">
+            <Icon name="close" />
           </button>
         </div>
         <div className="modal-body">{children}</div>

@@ -1,107 +1,11 @@
-:root {
-  --bg: #1e1f22;
-  --bg-deep: #16171a;
-  --bg-sidebar: #1a1b1e;
-  --bg-panel: #24262a;
-  --bg-input: #2b2d31;
-  --bg-hover: #2e3136;
-  --bg-active: #383b41;
-  --border: #35383e;
-  --border-light: #45484f;
-  --text: #e8e9eb;
-  --text-dim: #9ba0a8;
-  --text-faint: #6b7078;
-  --accent: #2e59a7;
-  --accent-hover: #3a6fc4;
-  --ok: #2ec27e;
-  --warn: #e5a50a;
-  --err: #f26d6d;
-  --info: #4aa3ff;
+/*
+ * 基础层：元素重置 / 全局排版 / 滚动条 / 选区 / 语法高亮色。
+ * 颜色、字号等取值全部来自 tokens.css。
+ */
 
-  --method-get: #2ec27e;
-  --method-post: #f5a623;
-  --method-put: #3b82f6;
-  --method-delete: #f26d6d;
-  --method-patch: #a855f7;
-  --method-head: #14b8a6;
-  --method-options: #7d8590;
-
-  --radius: 6px;
-  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New",
-    monospace;
-
-  --diff-add-bg: rgba(248, 81, 73, 0.14);
-  --diff-add-text: #ff9d96;
-  --diff-del-bg: rgba(63, 185, 80, 0.14);
-  --diff-del-text: #7ee2a8;
-}
-
-/* ============ 浅色主题 ============ */
-:root[data-theme="light"] {
-  --bg: #f5f6f8;
-  --bg-deep: #eceef1;
-  --bg-sidebar: #f0f1f4;
-  --bg-panel: #ffffff;
-  --bg-input: #ffffff;
-  --bg-hover: #e8eaee;
-  --bg-active: #dde0e6;
-  --border: #d9dce1;
-  --border-light: #c3c8cf;
-  --text: #1c1e21;
-  --text-dim: #5c6270;
-  --text-faint: #8b9099;
-  --accent: #2e59a7;
-  --accent-hover: #3a6fc4;
-
-  --diff-add-bg: rgba(248, 81, 73, 0.12);
-  --diff-add-text: #c62f2f;
-  --diff-del-bg: rgba(46, 160, 67, 0.14);
-  --diff-del-text: #1a7f37;
-}
-:root[data-theme="light"] ::-webkit-scrollbar-thumb {
-  background: #c3c8cf;
-}
-:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
-  background: #aeb4bd;
-}
-:root[data-theme="light"] .switch {
-  background: #c9cdd4;
-}
-:root[data-theme="light"] .switch::after {
-  background: #fff;
-}
-:root[data-theme="light"] .switch.on::after {
-  background: #fff;
-}
-:root[data-theme="light"] .json-key {
-  color: #0f5aa8;
-}
-:root[data-theme="light"] .json-string {
-  color: #1a7f37;
-}
-:root[data-theme="light"] .json-number {
-  color: #c2410c;
-}
-:root[data-theme="light"] .json-boolean {
-  color: #7c3aed;
-}
-:root[data-theme="light"] .json-null {
-  color: #6b7280;
-}
-:root[data-theme="light"] .xml-tag {
-  color: #0f5aa8;
-}
-:root[data-theme="light"] .xml-attr {
-  color: #b45309;
-}
-:root[data-theme="light"] .xml-value {
-  color: #1a7f37;
-}
-:root[data-theme="light"] .xml-comment {
-  color: #6b7280;
-}
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -115,28 +19,113 @@ body,
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC",
-    "Microsoft YaHei", sans-serif;
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  line-height: var(--lh);
   color: var(--text);
   background: var(--bg);
   user-select: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
+/* 表单控件默认继承字体（浏览器默认会用系统控件字体） */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+}
+
+/* 键盘聚焦可见（鼠标点击不出现） */
+:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 1px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+code,
+kbd,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* ============ 滚动条 ============ */
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #3c3f45;
-  border-radius: 5px;
-  border: 2px solid transparent;
+  background: var(--scrollbar);
+  border-radius: var(--radius-full);
+  border: 3px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #4a4e55;
+  background: var(--scrollbar-hover);
   background-clip: content-box;
 }
+::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* ============ 语法高亮（JSON / XML 预览，颜色随主题令牌切换） ============ */
+.json-key,
+.xml-tag {
+  color: var(--syntax-key);
+}
+.json-string,
+.xml-value {
+  color: var(--syntax-string);
+}
+.json-number {
+  color: var(--syntax-number);
+}
+.json-boolean,
+.xml-attr {
+  color: var(--syntax-boolean);
+}
+.json-null,
+.xml-comment {
+  color: var(--syntax-null);
+  font-style: italic;
+}
+
+/* ============ 减少动效偏好：去掉过渡（加载旋转等指示性动画保留） ============ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+  }
 }

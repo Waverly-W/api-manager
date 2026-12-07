@@ -519,23 +519,6 @@
   justify-content: flex-start;
   position: relative;
 }
-.icon-btn {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  border-radius: var(--radius);
-  color: var(--text-faint);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-.icon-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
 .sidebar-footer .import-btn {
   margin-left: auto;
 }

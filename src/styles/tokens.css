@@ -1,0 +1,231 @@
+/*
+ * 设计令牌（Design Tokens）—— 全部 UI 样式的唯一取值来源。
+ * 规范说明见 docs/ui-spec.md。模块样式只引用这里的变量，不写裸色值 / 魔法数。
+ *
+ * 分层：
+ *   1. 颜色（语义色，深色为默认，浅色在 [data-theme="light"] 覆盖）
+ *   2. 字体 / 字号 / 行高 / 字重
+ *   3. 间距（4px 栅格）
+ *   4. 圆角 / 控件高度 / 图标尺寸
+ *   5. 阴影 / 层级 / 动效
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- 1. 颜色：背景层级（由深到浅 = 由底到上） ---------- */
+  --bg-deep: #141518; /* 顶栏、底栏等外框 */
+  --bg-sidebar: #18191c; /* 侧栏 */
+  --bg: #1c1d21; /* 主工作区 */
+  --bg-panel: #222428; /* 卡片 / 弹窗 / 面板 */
+  --bg-elevated: #282a2f; /* 下拉 / 右键菜单 / 浮层 */
+  --bg-input: #26282d; /* 输入类控件 */
+  --bg-code: #191a1d; /* 代码 / 只读预览块 */
+  --bg-hover: #2b2d32; /* 悬停 */
+  --bg-active: #34373d; /* 选中 / 按下 */
+  --bg-mask: rgba(8, 9, 11, 0.6); /* 弹窗遮罩 */
+
+  /* 边框 */
+  --border-subtle: #26282d; /* 表格行分隔等弱分隔 */
+  --border: #303237; /* 默认边框 / 分割线 */
+  --border-light: #42454c; /* 强调边框（悬停、弹窗外框） */
+
+  /* 文字 */
+  --text: #e6e7ea; /* 主文字 */
+  --text-dim: #a3a8b1; /* 次要文字、标签 */
+  --text-faint: #6f747d; /* 提示、占位、禁用说明 */
+  --text-disabled: #52565d;
+  --text-on-accent: #ffffff;
+
+  /* 品牌 / 强调色 */
+  --accent: #3070e8;
+  --accent-hover: #4280f2;
+  --accent-active: #2861d0;
+  --accent-text: #6ea4ff; /* 链接 / 强调文字（深色背景上可读） */
+  --accent-soft: rgba(48, 112, 232, 0.16); /* 选中背景、轻量强调底 */
+  --accent-border: rgba(48, 112, 232, 0.5);
+  --focus-ring: 0 0 0 2px rgba(48, 112, 232, 0.45);
+
+  /* 状态色（实色用于图标 / 文字 / 圆点，-soft 用于浅底） */
+  --ok: #2fbf7a;
+  --ok-soft: rgba(47, 191, 122, 0.14);
+  --warn: #e2a33a;
+  --warn-soft: rgba(226, 163, 58, 0.15);
+  --err: #ef6464;
+  --err-soft: rgba(239, 100, 100, 0.14);
+  --info: #4aa3ff;
+  --info-soft: rgba(74, 163, 255, 0.14);
+
+  /* HTTP 方法色 */
+  --method-get: #2fbf7a;
+  --method-post: #f0a33a;
+  --method-put: #4a8cf6;
+  --method-delete: #ef6464;
+  --method-patch: #ad6af5;
+  --method-head: #1fb5a5;
+  --method-options: #8a919c;
+
+  /* 代码高亮 */
+  --syntax-key: #7cb7ff;
+  --syntax-string: #8fd49b;
+  --syntax-number: #f0a56b;
+  --syntax-boolean: #c792ea;
+  --syntax-null: #8a919c;
+
+  /* Diff（注意：项目约定 add=红 / del=绿，沿用旧语义） */
+  --diff-add-bg: rgba(248, 81, 73, 0.14);
+  --diff-add-text: #ff9d96;
+  --diff-del-bg: rgba(63, 185, 80, 0.14);
+  --diff-del-text: #7ee2a8;
+
+  /* 滚动条 */
+  --scrollbar: #3a3d43;
+  --scrollbar-hover: #4b4f56;
+
+  /* ---------- 2. 字体 ---------- */
+  --font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "Courier New", monospace;
+
+  --fs-2xs: 10px; /* 徽标 / 方法标签 */
+  --fs-xs: 11px; /* 辅助说明、计数 */
+  --fs-sm: 12px; /* 控件、表格、次要正文 */
+  --fs-base: 13px; /* 正文（body 默认） */
+  --fs-md: 14px; /* 弹窗标题、分区标题 */
+  --fs-lg: 16px; /* 页面标题 */
+  --fs-xl: 20px; /* 大号数字 / 欢迎页标题 */
+  --fs-2xl: 28px; /* 落地页主标题 */
+
+  --lh-tight: 1.25;
+  --lh: 1.5;
+  --lh-relaxed: 1.7;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  /* ---------- 3. 间距（4px 栅格） ---------- */
+  --sp-0: 2px;
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 16px;
+  --sp-6: 20px;
+  --sp-7: 24px;
+  --sp-8: 32px;
+  --sp-9: 48px;
+
+  /* ---------- 4. 圆角 / 尺寸 ---------- */
+  --radius-xs: 3px; /* 徽标、计数 */
+  --radius-sm: 4px; /* 小按钮、表格内输入框 */
+  --radius: 6px; /* 按钮、输入框（默认） */
+  --radius-lg: 8px; /* 卡片、菜单、面板 */
+  --radius-xl: 12px; /* 弹窗 */
+  --radius-full: 999px; /* 胶囊、圆点、开关 */
+
+  --control-h-sm: 24px;
+  --control-h: 30px;
+  --control-h-lg: 34px;
+
+  --icon-xs: 12px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --icon-xl: 40px; /* 空状态插图 */
+
+  /* ---------- 5. 阴影 / 层级 / 动效 ---------- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4); /* 菜单 / 下拉 / 气泡 */
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.5); /* 弹窗 */
+
+  --z-sticky: 5; /* 表头 / 吸顶 */
+  --z-dropdown: 60; /* 页面内下拉 */
+  --z-modal: 100; /* 弹窗 */
+  --z-modal-nested: 150; /* 弹窗内再弹窗 */
+  --z-menu: 200; /* 右键菜单 / 弹出菜单（需盖住弹窗） */
+  --z-toast: 1000; /* 通知 */
+  --z-overlay: 99998; /* 全屏转场 */
+
+  --dur-fast: 120ms;
+  --dur: 160ms;
+  --dur-slow: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ---------- 兼容别名（旧代码里出现过的变量名，新代码勿用） ---------- */
+  --mono: var(--font-mono);
+  --font-base: var(--font-ui);
+  --danger: var(--err);
+  --fg: var(--text);
+  --text-secondary: var(--text-dim);
+  --bg-card: var(--bg-panel);
+}
+
+/* ============ 浅色主题：只覆盖颜色类令牌 ============ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-deep: #eceef2;
+  --bg-sidebar: #f3f4f7;
+  --bg: #f8f9fb;
+  --bg-panel: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-input: #ffffff;
+  --bg-code: #f4f5f8;
+  --bg-hover: #eceef2;
+  --bg-active: #e1e4ea;
+  --bg-mask: rgba(20, 24, 31, 0.35);
+
+  --border-subtle: #eceef1;
+  --border: #dde0e5;
+  --border-light: #c6cbd3;
+
+  --text: #1d2026;
+  --text-dim: #5a616d;
+  --text-faint: #8a909a;
+  --text-disabled: #b2b7bf;
+
+  --accent: #2563d8;
+  --accent-hover: #3a74e6;
+  --accent-active: #1d54bd;
+  --accent-text: #1f5bd0;
+  --accent-soft: rgba(37, 99, 216, 0.1);
+  --accent-border: rgba(37, 99, 216, 0.45);
+  --focus-ring: 0 0 0 2px rgba(37, 99, 216, 0.3);
+
+  --ok: #1a9b5c;
+  --ok-soft: rgba(26, 155, 92, 0.12);
+  --warn: #c27c0e;
+  --warn-soft: rgba(194, 124, 14, 0.12);
+  --err: #d93f3f;
+  --err-soft: rgba(217, 63, 63, 0.1);
+  --info: #1f7ae0;
+  --info-soft: rgba(31, 122, 224, 0.1);
+
+  --method-get: #15925a;
+  --method-post: #c77a0a;
+  --method-put: #2b6fde;
+  --method-delete: #d93f3f;
+  --method-patch: #8b45e0;
+  --method-head: #0f8f82;
+  --method-options: #6b7280;
+
+  --syntax-key: #0f5aa8;
+  --syntax-string: #1a7f37;
+  --syntax-number: #c2410c;
+  --syntax-boolean: #7c3aed;
+  --syntax-null: #6b7280;
+
+  --diff-add-bg: rgba(248, 81, 73, 0.12);
+  --diff-add-text: #c62f2f;
+  --diff-del-bg: rgba(46, 160, 67, 0.14);
+  --diff-del-text: #1a7f37;
+
+  --scrollbar: #c6cbd3;
+  --scrollbar-hover: #aab0ba;
+
+  --shadow-sm: 0 1px 2px rgba(15, 20, 30, 0.08);
+  --shadow-md: 0 8px 24px rgba(15, 20, 30, 0.12);
+  --shadow-lg: 0 16px 48px rgba(15, 20, 30, 0.18);
+}

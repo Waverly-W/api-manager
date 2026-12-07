@@ -1,6 +1,8 @@
 /*
  * 全局样式统一入口（按功能模块拆放在 src/styles/ 目录）：
- *   base.css     基础变量 / 元素重置 / 浅色主题
+ *   tokens.css     设计令牌（颜色 / 字号 / 间距 / 圆角 / 阴影 / 层级 / 动效，含浅色主题）
+ *   base.css     元素重置 / 排版 / 滚动条 / 语法高亮
+ *   components.css 基础组件（图标 / 按钮 / 输入 / 开关 / 页签 / 徽标 / 菜单 / 弹窗 / 空状态）
  *   layout.css   应用布局 / 顶栏
  *   sidebar.css  左侧栏（目录树 / 历史列表 / 底部工具）
  *   editor.css   右侧编辑区（请求构建 / 参数表格 / 说明）
@@ -15,8 +17,12 @@
  *   history.css  请求历史（侧边栏列表 + 右侧详情）
  *   ws.css       WebSocket 交互记录面板
  *   net.css      TCP / UDP 接口（连接配置 / 封包解包字段表 / 收发结果）
+ *
+ * 规范：docs/ui-spec.md
  */
+@import "./styles/tokens.css";
 @import "./styles/base.css";
+@import "./styles/components.css";
 @import "./styles/layout.css";
 @import "./styles/sidebar.css";
 @import "./styles/editor.css";
