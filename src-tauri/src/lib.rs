@@ -768,16 +768,49 @@ fn write_pretty(path: &Path, value: &impl Serialize) -> Result<(), String> {
     fs::write(path, json + "\n").map_err(|e| format!("写入失败: {e}"))
 }
 
-fn sanitize_filename(name: &str) -> String {
-    name.chars()
-        .map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c })
-        .collect::<String>()
-        .trim()
-        .to_string()
+/// 文件/目录名单段的最大字节数（多数文件系统上限 255，预留 ` (n)` 与 `.obj.json` 等后缀）
+const MAX_FILENAME_BYTES: usize = 180;
+
+/// 把任意名称转成安全的单段文件名：
+/// - 路径分隔符与 Windows 非法字符 `\ / : * ? " < > |`、控制字符 → `_`
+/// - 去掉首尾空白与结尾的 `.`（Windows 不允许）；开头的 `.` 换成 `_`
+///   （杜绝 `.` / `..` 穿越，也避免生成被界面当成隐藏项跳过的文件）
+/// - Windows 保留名（CON / NUL / COM1 …）前加 `_`
+/// - 超长名称按字符边界截断
+/// 结果可能为空串，由调用方决定默认名。
+pub(crate) fn sanitize_filename(name: &str) -> String {
+    let mut s: String = name
+        .chars()
+        .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
+        .collect();
+    s = s.trim().trim_end_matches(['.', ' ']).to_string();
+    if s.starts_with('.') {
+        s = format!("_{}", &s[1..]);
+    }
+    let stem = s.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    if reserved {
+        s = format!("_{s}");
+    }
+    if s.len() > MAX_FILENAME_BYTES {
+        let mut end = MAX_FILENAME_BYTES;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+        s = s.trim_end_matches(['.', ' ']).to_string();
+    }
+    s
 }
 
 /// 生成不冲突的文件路径：xxx.json / xxx (2).json ...
+/// base 会经 sanitize_filename 处理，保证结果一定是 dir 的直接子项（不会穿越到 dir 之外）。
 fn unique_path(dir: &Path, base: &str, ext: &str) -> PathBuf {
+    let base = sanitize_filename(base);
+    let base = if base.is_empty() { "未命名".to_string() } else { base };
     let mut candidate = dir.join(format!("{base}{ext}"));
     let mut i = 2;
     while candidate.exists() {

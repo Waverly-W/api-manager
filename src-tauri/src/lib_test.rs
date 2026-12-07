@@ -2160,6 +2160,54 @@ let v = export::to_yapi(&apis);
     }
 
     #[test]
+    fn test_sanitize_filename_edge_cases() {
+        assert_eq!(sanitize_filename(".."), "");
+        assert_eq!(sanitize_filename("."), "");
+        assert_eq!(sanitize_filename("../../etc"), "_._.._etc");
+        assert_eq!(sanitize_filename("/tmp/x"), "_tmp_x");
+        assert_eq!(sanitize_filename(".well-known"), "_well-known");
+        assert_eq!(sanitize_filename("a\u{0}b\tc"), "a_b_c");
+        assert_eq!(sanitize_filename("CON"), "_CON");
+        assert_eq!(sanitize_filename("com1.json"), "_com1.json");
+        assert_eq!(sanitize_filename("name. "), "name");
+        assert_eq!(sanitize_filename("新增/编辑用户"), "新增_编辑用户");
+        let long = "接".repeat(200);
+        let out = sanitize_filename(&long);
+        assert!(out.len() <= 180 && out.chars().all(|c| c == '接'));
+        // 净化后的名字一定是单段普通路径
+        for n in ["..", ".", "../x", "/abs", "a/../../b", "C:\\x"] {
+            let s = sanitize_filename(n);
+            assert!(Path::new(&s).components().all(|c| matches!(c, std::path::Component::Normal(_))) || s.is_empty(), "{n} -> {s}");
+        }
+    }
+
+    #[test]
+    fn test_import_malicious_names_stay_inside_workspace() {
+        let base = std::env::temp_dir().join(format!("import-guard-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("ws");
+        fs::create_dir_all(&root).unwrap();
+        let outside = base.join("outside");
+        let evil = serde_json::json!({
+            "projectMeta": { "name": outside.to_string_lossy() },
+            "folders": [
+                { "name": "..", "apis": [
+                    { "name": "/etc/evil", "method": "GET", "path": "/a" },
+                    { "name": "", "method": "POST", "path": "/users/list" }
+                ]}
+            ]
+        });
+        let file = base.join("evil.json");
+        fs::write(&file, evil.to_string()).unwrap();
+        let r = crate::import::import_extra_files(&root, &file, "apidog").unwrap();
+        assert_eq!(r.count, 2);
+        assert!(!outside.exists(), "不能写到工作区外");
+        assert!(Path::new(&r.folder).starts_with(&root));
+        assert!(!root.join(INFO_FILE).exists(), "不能覆盖工作区根目录 __info.json");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn test_within_workspace_rejects_escape() {
         let root = std::env::temp_dir().join(format!("ws-guard-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);

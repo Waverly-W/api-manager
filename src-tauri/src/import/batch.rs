@@ -1490,11 +1490,14 @@ fn docway_api_to_api(dir: &Path, a: &Value,
                 if i == parts.len() - 1 {
                     cur.insert((*part).to_string(), val.clone());
                 } else {
-                    cur = cur
+                    let slot = cur
                         .entry((*part).to_string())
-                        .or_insert_with(|| Value::Object(serde_json::Map::new()))
-                        .as_object_mut()
-                        .unwrap();
+                        .or_insert_with(|| Value::Object(serde_json::Map::new()));
+                    // 同名 key 先以标量出现（如 `a`）、后又出现 `a.b`：改为对象，避免 unwrap panic
+                    if !slot.is_object() {
+                        *slot = Value::Object(serde_json::Map::new());
+                    }
+                    cur = slot.as_object_mut().expect("刚确保为对象");
                 }
             }
         }
@@ -1837,6 +1840,10 @@ fn rap2_build_value(
     is_root: bool,
     depth: usize,
 ) -> Value {
+    // 缺 id / 父子成环的属性会让递归永不结束：限制最大深度
+    if depth > 16 {
+        return Value::Object(serde_json::Map::new());
+    }
     let mut m = serde_json::Map::new();
     let mut arr_items: Vec<Value> = Vec::new();
     for p in props {
@@ -1851,13 +1858,20 @@ fn rap2_build_value(
         let ty = str_field(p, "type");
         let val = rap2_prop_value(p);
         let lower = ty.to_ascii_lowercase();
+        // 没有 id 的属性不会有子属性；用 -1 递归会再次匹配到根级属性（含自身），导致无限 / 指数级递归
+        let own_id = p.get("id").and_then(|x| x.as_i64());
         if lower.contains("object") {
-            let child = rap2_build_value(props, p.get("id").and_then(|x| x.as_i64()).unwrap_or(-1), false, depth + 1);
+            let child = match own_id {
+                Some(id) => rap2_build_value(props, id, false, depth + 1),
+                None => Value::Object(serde_json::Map::new()),
+            };
             m.insert(name.clone(), if child.is_object() && child.as_object().map(|c| c.is_empty()).unwrap_or(true) && !val.is_null() { val } else { child });
         } else if lower.contains("array") {
             // 数组元素：寻找该数组下的 Object 子属性
-            let elem_id = p.get("id").and_then(|x| x.as_i64()).unwrap_or(-1);
-            let elem_obj = rap2_build_value(props, elem_id, false, depth + 1);
+            let elem_obj = match own_id {
+                Some(id) => rap2_build_value(props, id, false, depth + 1),
+                None => Value::Object(serde_json::Map::new()),
+            };
             if elem_obj.as_object().map(|c| c.is_empty()).unwrap_or(true) {
                 arr_items.push(Value::String(String::new()));
             } else {
@@ -1976,8 +1990,10 @@ fn rap2_interface_to_api(it: &Value) -> ApiFile {
                     description: str_field(p, "description"),
                 });
             } else if is_body_like {
-                let pid_v = p.get("id").and_then(|x| x.as_i64()).unwrap_or(-1);
-                let child = rap2_build_value(&props, pid_v, false, 0);
+                let child = match p.get("id").and_then(|x| x.as_i64()) {
+                    Some(id) => rap2_build_value(&props, id, false, 0),
+                    None => Value::Object(serde_json::Map::new()),
+                };
                 body_parts.insert(name.clone(), child);
             } else if is_common_header(&name) {
                 headers.push(KeyValue {
@@ -1997,8 +2013,10 @@ fn rap2_interface_to_api(it: &Value) -> ApiFile {
                 });
             }
         } else if scope == "response" {
-            let pid_v = p.get("id").and_then(|x| x.as_i64()).unwrap_or(-1);
-            let child = rap2_build_value(&props, pid_v, false, 0);
+            let child = match p.get("id").and_then(|x| x.as_i64()) {
+                Some(id) => rap2_build_value(&props, id, false, 0),
+                None => Value::Object(serde_json::Map::new()),
+            };
             if !(child.is_object() && child.as_object().map(|c| c.is_empty()).unwrap_or(true)) || !rap2_prop_value(p).is_null() {
                 if is_body_like || !(child.is_object() && child.as_object().map(|c| c.is_empty()).unwrap_or(true)) {
                     response_objs.insert(name.clone(), child);
@@ -2064,10 +2082,7 @@ fn import_rap2_project(root: &Path, data: &Value) -> Result<OpenApiImportResult,
         for it in interfaces {
             let api = rap2_interface_to_api(&it);
             stats.add(&api.protocol);
-            write_pretty(
-                &dir.join(format!("{}.json", sanitize_filename(&api.name))),
-                &api,
-            )?;
+            write_pretty(&unique_path(&dir, &api.name, ".json"), &api)?;
             count += 1;
         }
     }
@@ -2093,10 +2108,9 @@ fn import_rap2_single(root: &Path, data: &Value) -> Result<OpenApiImportResult, 
     let folder = unique_path(root, "RAP2 导入", "");
     fs::create_dir_all(&folder).map_err(|e| format!("创建分组失败: {e}"))?;
     let api = rap2_interface_to_api(data);
-    let fname = sanitize_filename(&api.name);
     let mut stats = ImportStats::default();
     stats.add(&api.protocol);
-    write_pretty(&folder.join(format!("{fname}.json")), &api)?;
+    write_pretty(&unique_path(&folder, &api.name, ".json"), &api)?;
     Ok(OpenApiImportResult {
         folder: folder.to_string_lossy().to_string(),
         count: 1,
