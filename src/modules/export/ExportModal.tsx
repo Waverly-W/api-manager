@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal } from "../layout/Modal";
 import { FormatSelect } from "../layout/FormatSelect";
 import { NodeTypeIcon } from "../layout/NodeTypeIcon";
+import { Icon } from "../../components/Icon";
 import { AppSettings, TreeNode, isMqProtocol, isNetProtocol, supportsNetExport } from "../../types";
 import { ExportFormat } from "../../commands";
 import { useT } from "../../i18n";
@@ -204,9 +205,10 @@ export function ExportModal({ tree, preselect, defaultFormat, settings, onExport
                 e.stopPropagation();
                 toggleFold(node.path);
               }}
+              title={isCollapsed ? t("common.expand") : t("common.collapse")}
               aria-label={isCollapsed ? t("common.expand") : t("common.collapse")}
             >
-              {isCollapsed ? "▸" : "▾"}
+              <Icon name="caretRight" />
             </button>
           ) : (
             <span className="export-fold export-fold-empty" />
@@ -219,7 +221,7 @@ export function ExportModal({ tree, preselect, defaultFormat, settings, onExport
             onClick={(e) => e.stopPropagation()}
           />
           <span className={`export-row-icon ${isFolder ? "folder" : ""}`}>
-            {isFolder ? "📁" : <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />}
+            {isFolder ? <Icon name="folder" /> : <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />}
           </span>
           <span className={`export-row-name${isDeprecated ? " deprecated" : ""}`}>
             {node.name}
@@ -228,7 +230,7 @@ export function ExportModal({ tree, preselect, defaultFormat, settings, onExport
           {isDeprecated && <span className="export-dep-badge">{t("sidebar.deprecated")}</span>}
           {locked && (
             <span className="export-lock-badge" title={t("export.netUnsupported")}>
-              🔒
+              <Icon name="lock" />
             </span>
           )}
           {isFolder && (
@@ -293,7 +295,7 @@ export function ExportModal({ tree, preselect, defaultFormat, settings, onExport
           {t("common.clear")}
         </button>
       </div>
-      {!netOk && disabledPaths.size > 0 && <div className="export-net-tip">🔒 {t("export.netHint")}</div>}
+      {!netOk && disabledPaths.size > 0 && <div className="export-net-tip"><Icon name="lock" /> {t("export.netHint")}</div>}
       <div className="export-tree">{tree ? renderNode(tree, 0) : <div className="doc-empty">{t("export.noData")}</div>}</div>
       </div>
     </Modal>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { pickFile } from "../../../commands";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Row {
   key: string;
@@ -183,16 +184,22 @@ export function KeyValueEditor<T extends Row>({
                     onClick={() => pickRow(i)}
                     title={t("kv.chooseFile")}
                   />
-                  <button className="btn small kv-file-btn" onClick={() => pickRow(i)}>
-                    📂
+                  <button
+                    className="btn small icon-only kv-file-btn"
+                    title={t("kv.chooseFile")}
+                    aria-label={t("kv.chooseFile")}
+                    onClick={() => pickRow(i)}
+                  >
+                    <Icon name="folderOpen" />
                   </button>
                   {r.value && (
                     <button
-                      className="btn small kv-file-btn"
+                      className="btn small icon-only kv-file-btn"
                       title={t("kv.clear")}
+                      aria-label={t("kv.clear")}
                       onClick={() => update(i, { value: "" })}
                     >
-                      ✕
+                      <Icon name="close" />
                     </button>
                   )}
                 </td>
@@ -218,8 +225,13 @@ export function KeyValueEditor<T extends Row>({
               )}
               {!hideRemove && (
                 <td>
-                  <button className="kv-remove" title={t("common.delete")} onClick={() => remove(i)}>
-                    🗑
+                  <button
+                    className="kv-remove"
+                    title={t("common.delete")}
+                    aria-label={t("common.delete")}
+                    onClick={() => remove(i)}
+                  >
+                    <Icon name="delete" />
                   </button>
                 </td>
               )}
@@ -230,12 +242,12 @@ export function KeyValueEditor<T extends Row>({
       <div className="kv-add-row">
         {!hideAdd && (
           <button className="btn small kv-add" onClick={add}>
-            + {t("common.add")}
+            <Icon name="plus" /> {t("common.add")}
           </button>
         )}
         {allowBatch && (
           <button className="btn small kv-batch-btn" onClick={openBatch}>
-            ✎ {t("kv.batchEdit")}
+            <Icon name="edit" /> {t("kv.batchEdit")}
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HistoryDay, HistorySummary } from "../../commands";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 
 function fmtTime(secs: number): string {
   const d = new Date(secs * 1000);
@@ -158,10 +159,11 @@ export function HistoryList({
         <span className="history-side-count">
           {totalCount > 0 ? t("history.total", { count: totalCount }) : t("history.empty")}
         </span>
-        <span style={{ flex: 1 }} />        {diffMode ? (
+        <span style={{ flex: 1 }} />
+        {diffMode ? (
           <>
             <button
-              className={`icon-btn ${diffIds.length === 2 ? "accent" : ""}`}
+              className={`icon-btn${diffIds.length === 2 ? " active" : ""}`}
               onClick={onStartDiff}
               disabled={diffIds.length !== 2}
               title={
@@ -169,9 +171,7 @@ export function HistoryList({
               }
               aria-label={t("history.diffStart")}
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-                <path d="M9.01 14H2v2h7.01v3L13 15l-3.99-4v3zm5.98-1v-3H22V8h-7.01V5L11 9l3.99 4z" />
-              </svg>
+              <Icon name="diff" />
             </button>
             <button
               className="icon-btn"
@@ -179,9 +179,7 @@ export function HistoryList({
               title={t("history.diffCancel")}
               aria-label={t("history.diffCancel")}
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-                <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-              </svg>
+              <Icon name="close" />
             </button>
           </>
         ) : (
@@ -192,9 +190,7 @@ export function HistoryList({
             title={t("history.refresh")}
             aria-label={t("history.refresh")}
           >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-              <path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
-            </svg>
+            <Icon name="refresh" />
           </button>
         )}
         {!diffMode && (
@@ -204,9 +200,7 @@ export function HistoryList({
             title={t("history.diffMode")}
             aria-label={t("history.diffMode")}
           >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-              <path d="M9.01 14H2v2h7.01v3L13 15l-3.99-4v3zm5.98-1v-3H22V8h-7.01V5L11 9l3.99 4z" />
-            </svg>
+            <Icon name="diff" />
           </button>
         )}
         <button
@@ -223,15 +217,15 @@ export function HistoryList({
           title={confirmClear ? t("history.clearConfirm") : t("history.clear")}
           aria-label={t("history.clear")}
         >
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-            <path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
-          </svg>
+          <Icon name="delete" />
         </button>
       </div>
       {/* URL 模糊搜索 + 高级搜索（协议类型 / Method） */}
       <div className="history-search-row">
         <div className="search-box">
-          <span className="icon">🔍</span>
+          <span className="icon">
+            <Icon name="search" />
+          </span>
           <input
             placeholder={t("history.search")}
             value={filter}
@@ -245,9 +239,7 @@ export function HistoryList({
               title={t("common.clear")}
               aria-label={t("common.clear")}
             >
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
-                <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-              </svg>
+              <Icon name="close" size={13} />
             </button>
           )}
           <button
@@ -256,9 +248,7 @@ export function HistoryList({
             title={t("sidebar.advSearch")}
             aria-label={t("sidebar.advSearch")}
           >
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
-              <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
-            </svg>
+            <Icon name="setting" size={13} />
           </button>
         </div>
       </div>
@@ -353,7 +343,7 @@ export function HistoryList({
                       className={`history-check${checked ? " on" : ""}`}
                       aria-hidden="true"
                     >
-                      {checked ? "✓" : ""}
+                      {checked && <Icon name="check" strokeWidth={4} />}
                     </span>
                   )}
                   <span className="history-time">{fmtTime(r.time)}</span>

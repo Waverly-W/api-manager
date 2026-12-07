@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HttpResult } from "../../../types";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 import { prettyHtml, prettyXml } from "../../../utils/format";
 
 interface Props {
@@ -210,7 +211,9 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
       <div className="response">
         <div className="response-body">
           <div className="response-empty">
-            <span className="big">⏳</span>
+            <span className="big">
+              <Icon name="loading" spin />
+            </span>
             <span>{t("resp.sending")}</span>
           </div>
         </div>
@@ -221,12 +224,14 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
   if (!result) {
     return (
       <div className="response">
-        <div className="response-head" style={{ color: "var(--text-faint)" }}>
+        <div className="response-head response-head-empty">
           {t("resp.response")}
         </div>
         <div className="response-body">
           <div className="response-empty">
-            <span className="big">📡</span>
+            <span className="big">
+              <Icon name="send" />
+            </span>
             <span>{t("resp.hint")}</span>
           </div>
         </div>
@@ -314,7 +319,7 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
               </>
             ) : (
               <button type="button" className="btn small" onClick={() => setSaveOpen(true)}>
-                💾 {t("resp.saveExample")}
+                <Icon name="save" /> {t("resp.saveExample")}
               </button>
             )}
           </div>
@@ -361,7 +366,8 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
                       onClick={() => void handleCopy()}
                       title={t("resp.copyResult")}
                     >
-                      {copied ? t("resp.copied") : "📋 " + t("common.copy")}
+                      <Icon name={copied ? "check" : "copy"} />
+                      {copied ? t("resp.copied") : t("common.copy")}
                     </button>
                     {contentType && (
                       <span className="view-ct" title={t("resp.contentType")}>

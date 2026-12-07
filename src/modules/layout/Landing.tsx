@@ -2,6 +2,7 @@ import { useT } from "../../i18n";
 import { UpdateInfo, defaultSettings } from "../../types";
 import { AppToolbar } from "./AppToolbar";
 import logoUrl from "../../assets/logo.png";
+import { Icon } from "../../components/Icon";
 
 /** 未打开工作目录时的落地页（开始页）：选择目录 / 最近打开 / 目录结构说明 */
 interface LandingProps {
@@ -49,7 +50,8 @@ export function Landing({
         <img className="landing-logo" src={logoUrl} alt="API Manager" />
         <h1>API Manager</h1>
         <p>{t("start.subtitle")}</p>
-        <button className="btn primary" style={{ fontSize: 14, padding: "10px 24px" }} onClick={onPickWorkspace}>
+        <button className="btn primary landing-cta" onClick={onPickWorkspace}>
+          <Icon name="folderOpen" />
           {t("start.chooseDir")}
         </button>
         {recent.length > 0 && (
@@ -57,7 +59,7 @@ export function Landing({
             <div className="recent-title">{t("start.recent")}</div>
             {recent.slice(0, recentLimit).map((p) => (
               <button key={p} className="recent-item" title={p} onClick={() => onOpenRecent(p)}>
-                📁 {p}
+                <Icon name="folder" /> {p}
               </button>
             ))}
           </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { AppSettings, EnvStore, MockStatus, UpdateInfo } from "../../types";
 import logoUrl from "../../assets/logo.png";
+import { Icon } from "../../components/Icon";
 
 /**
  * 顶栏：工作目录切换 / 最近目录 / 环境切换 / Mock 开关 / 刷新。
@@ -77,24 +78,26 @@ export function AppToolbar({
       {!workspace ? (
         <>
           <div className="toolbar-spacer" />
-          <span style={{ color: "var(--text-faint)", fontSize: 12 }}>
+          <span className="toolbar-tagline">
             {t("start.tagline")} · v{version}
           </span>
         </>
       ) : (
         <>
           <div className="workspace-chip" title={t("toolbar.workspaceTip")} onClick={onPickWorkspace}>
-            📁 {workspace}
+            <Icon name="folder" />
+            <span className="workspace-chip-path">{workspace}</span>
           </div>
           <div className="toolbar-spacer" />
           <div className="env-box">
             <div className="recent-btn-wrap" ref={recentBtnRef}>
               <button
-                className={`btn ${showRecent ? "active" : ""}`}
+                className={`btn small icon-only ${showRecent ? "active" : ""}`}
                 title={t("toolbar.recent")}
+                aria-label={t("toolbar.recent")}
                 onClick={() => setShowRecent((s) => !s)}
               >
-                🕘
+                <Icon name="history" />
               </button>
               {showRecent && (
                 <div className="recent-dropdown">
@@ -112,14 +115,14 @@ export function AppToolbar({
                           onOpenRecent(p);
                         }}
                       >
-                        📁 {p}
+                        <Icon name="folder" /> {p}
                       </button>
                     ))
                   )}
                 </div>
               )}
             </div>
-            <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{t("toolbar.env")}</span>
+            <span className="toolbar-label">{t("toolbar.env")}</span>
             <select
               className="env-select"
               value={envs.active || ""}
@@ -134,33 +137,38 @@ export function AppToolbar({
               ))}
             </select>
             <button
-              className="btn"
+              className="btn small icon-only"
               disabled={!activeEnv}
               title={activeEnv ? t("toolbar.envManageTip", { name: activeEnv.name }) : t("toolbar.envPickTip")}
+              aria-label={activeEnv ? t("toolbar.envManageTip", { name: activeEnv.name }) : t("toolbar.envPickTip")}
               onClick={onOpenEnvValue}
             >
-              📋
+              <Icon name="list" />
             </button>
-            <button className="btn" title={t("toolbar.envsTip")} onClick={onOpenEnvModal}>
-              🌐
+            <button
+              className="btn small icon-only"
+              title={t("toolbar.envsTip")}
+              aria-label={t("toolbar.envsTip")}
+              onClick={onOpenEnvModal}
+            >
+              <Icon name="earth" />
             </button>
           </div>
           {settings.enableMock && (
             <div className="mock-box">
-              <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
-                {t("toolbar.mockLabel", { port: settings.mockPort })}
-              </span>
+              <span className="toolbar-label">{t("toolbar.mockLabel", { port: settings.mockPort })}</span>
               <button
                 className={`switch ${mock.running ? "on" : ""}`}
                 onClick={onToggleMock}
                 title={t("toolbar.mockToggleTip", { port: settings.mockPort })}
+                aria-label={t("toolbar.mockToggleTip", { port: settings.mockPort })}
               />
               <span className="mock-status">
                 {mock.running ? t("toolbar.mockRunning", { count: mock.routeCount }) : t("toolbar.mockStopped")}
               </span>
               {mock.running && mock.url && (
                 <button
-                  className="btn mock-copy-btn"
+                  className="btn small icon-only mock-copy-btn"
                   onClick={() => {
                     // 默认复制 /mock-list 接口地址（列出所有 mock 路由）
                     void navigator.clipboard
@@ -169,14 +177,20 @@ export function AppToolbar({
                       .catch(() => onToast(t("toolbar.mockAddrCopyFailed")));
                   }}
                   title={t("toolbar.mockAddrTip", { url: mock.url })}
+                  aria-label={t("toolbar.mockAddrTip", { url: mock.url })}
                 >
-                  📋
+                  <Icon name="copy" />
                 </button>
               )}
             </div>
           )}
-          <button className="btn" onClick={onRefresh} title={t("toolbar.refresh")}>
-            🔄
+          <button
+            className="btn icon-only"
+            onClick={onRefresh}
+            title={t("toolbar.refresh")}
+            aria-label={t("toolbar.refresh")}
+          >
+            <Icon name="refresh" />
           </button>
         </>
       )}

@@ -1,4 +1,5 @@
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 import { MODES } from "./constants";
 import { SettingsSection } from "./Section";
 import { SettingsTabProps } from "./types";
@@ -23,6 +24,7 @@ export function AppearanceTab({ settings, patch }: SettingsTabProps) {
                 checked={settings.displayMode === m.value}
                 onChange={() => patch({ displayMode: m.value })}
               />
+              <Icon name={m.icon} />
               {t(m.labelKey)}
             </label>
           ))}
@@ -32,18 +34,24 @@ export function AppearanceTab({ settings, patch }: SettingsTabProps) {
       <div className="settings-preview">
         <div className="settings-preview-title">{t("settings.preview")}</div>
         <div className="settings-preview-row">
-          <span className="preview-dot preview-dot-folder">📁</span>
+          <span className="preview-dot preview-dot-folder">
+            <Icon name="folder" />
+          </span>
           <span className="preview-text">{t("settings.previewUserMgmt")}</span>
         </div>
         <div className="settings-preview-row">
-          <span className="preview-dot preview-dot-api">🌐</span>
+          <span className="preview-dot preview-dot-api">
+            <Icon name="earth" />
+          </span>
           <span className="preview-text">{t("settings.previewCreateUser")}</span>
           <span className="preview-method">GET</span>
         </div>
         <div className="settings-preview-row">
-          <span className="preview-dot preview-dot-api">🌐</span>
+          <span className="preview-dot preview-dot-api">
+            <Icon name="earth" />
+          </span>
           <span className="preview-text">{t("settings.previewOrders")}</span>
-          <span className="preview-method">POST</span>
+          <span className="preview-method preview-method-post">POST</span>
         </div>
       </div>
     </SettingsSection>

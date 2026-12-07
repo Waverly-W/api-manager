@@ -1,5 +1,6 @@
 import { CustomMock } from "../../types";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 import { SettingsSection } from "./Section";
 import { Switch } from "./Switch";
 import { SettingsTabProps } from "./types";
@@ -64,7 +65,7 @@ export function MockTab({ settings, patch, customMocks, onAdd, onEdit, onToggle,
         <div className="settings-feature-head">
           <span className="settings-feature-name">{t("settings.customMock")}</span>
           <button type="button" className="btn small" onClick={onAdd}>
-            ＋ {t("settings.customMockAdd")}
+            <Icon name="plus" /> {t("settings.customMockAdd")}
           </button>
         </div>
         <div className="settings-feature-desc">{t("settings.customMockDesc")}</div>
@@ -88,7 +89,7 @@ export function MockTab({ settings, patch, customMocks, onAdd, onEdit, onToggle,
                     className="btn small"
                     onClick={() => onEdit(m)}
                   >
-                    ✏️ {t("settings.customMockEdit")}
+                    <Icon name="edit" /> {t("settings.customMockEdit")}
                   </button>
                   <button
                     type="button"
@@ -99,7 +100,7 @@ export function MockTab({ settings, patch, customMocks, onAdd, onEdit, onToggle,
                       }
                     }}
                   >
-                    🗑 {t("settings.customMockDel")}
+                    <Icon name="delete" /> {t("settings.customMockDel")}
                   </button>
                 </span>
               </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MqKind } from "../../../types";
 import { MQ_ICONS } from "../../layout/NodeTypeIcon";
+import { Icon } from "../../../components/Icon";
 
 /**
  * MQ 类型选择：原生 select 无法在选项里展示图片，这里用 dl/dd 自绘一个下拉，
@@ -79,7 +80,7 @@ export function MqKindSelect({
       >
         <img className="mq-select-icon" src={MQ_ICONS[cur.value]} alt="" />
         <span className="mq-select-label">{cur.label}</span>
-        <span className="mq-select-caret">▾</span>
+        <Icon name="chevronDown" className="mq-select-caret" />
       </div>
       {open && (
         <>

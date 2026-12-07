@@ -27,6 +27,7 @@ import { ApiFile } from "../../../types";
 import { CODE_LANGS, CODE_LIBS, WS_CODE_LIBS, NET_CODE_LIBS, MQ_CODE_LIBS, CodeLang, generateRequestCode, generateWebSocketCode, generateNetCode, generateMqCode } from "../../../utils/codegen";
 import { LangSelect } from "../../layout/LangSelect";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("c", c);
@@ -160,8 +161,9 @@ export function CodeTab({ api, baseUrl, defaultLang }: Props) {
             setLib(libsOf(next)?.[0]?.value);
           }}
         />
-        <button className="btn small" onClick={copy}>
-          {copied ? t("resp.copied") : "📋 " + t("common.copy")}
+        <button className="btn" onClick={copy}>
+          <Icon name={copied ? "check" : "copy"} />
+          {copied ? t("resp.copied") : t("common.copy")}
         </button>
       </div>
       {libs && (
@@ -179,7 +181,11 @@ export function CodeTab({ api, baseUrl, defaultLang }: Props) {
           ))}
         </div>
       )}
-      {activeLib?.hint && <div className="codegen-lib-hint">💡 {t(activeLib.hint)}</div>}
+      {activeLib?.hint && (
+        <div className="codegen-lib-hint">
+          <Icon name="tips" /> {t(activeLib.hint)}
+        </div>
+      )}
       <pre className="codegen-pre">
         <code
           className="hljs codegen-code"

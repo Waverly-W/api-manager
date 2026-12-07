@@ -1,14 +1,18 @@
+import { Suspense, lazy } from "react";
 import { useT } from "../../i18n";
 import { ApiFile, HttpResult, NetResult, WsLogEntry } from "../../types";
 import { HistoryDetail as HistoryDetailType } from "../../commands";
 import { HistoryDiffPair } from "../../hooks/useHistory";
 import { AppView } from "./Sidebar";
 import { ApiWorkspace } from "../api/common/ApiWorkspace";
-import { HistoryDetail } from "../history/HistoryDetail";
-import { HistoryDiff } from "../history/HistoryDiff";
-import { GenLogsDetail } from "../gen-records/GenLogsDetail";
-import ObjectsView from "../object/ObjectsView";
 import { ObjectDef, ObjectImportResult, ObjectStore } from "../../types";
+import { Icon } from "../../components/Icon";
+
+// 对象管理 / 请求历史 / 生成记录的右侧详情按需加载（与 Sidebar 中的列表同为独立分包）
+const ObjectsView = lazy(() => import("../object/ObjectsView"));
+const HistoryDetail = lazy(() => import("../history/HistoryDetail").then((m) => ({ default: m.HistoryDetail })));
+const HistoryDiff = lazy(() => import("../history/HistoryDiff").then((m) => ({ default: m.HistoryDiff })));
+const GenLogsDetail = lazy(() => import("../gen-records/GenLogsDetail").then((m) => ({ default: m.GenLogsDetail })));
 
 /**
  * 右侧面板：左右分栏拖拽条 + 内容区（请求历史详情 / 接口编辑工作台 / 空状态）。
@@ -149,6 +153,7 @@ export function RightPane({
         }}
       >
         {view === "objects" ? (
+          <Suspense fallback={null}>
           <ObjectsView
             store={objectsStore}
             onSave={onObjectsSave}
@@ -162,8 +167,10 @@ export function RightPane({
             onRequestImport={onObjectsRequestImport}
             defaultCodeLang={codegenLang}
           />
+          </Suspense>
         ) : view === "history" ? (
           <div className="history-view-content">
+            <Suspense fallback={null}>
             {historyDiff ? (
               <HistoryDiff
                 pair={historyDiff}
@@ -174,15 +181,20 @@ export function RightPane({
             ) : (
               <HistoryDetail detail={historyDetail} loading={historyDetailLoading} />
             )}
+            </Suspense>
           </div>
         ) : view === "genlogs" ? (
           <div className="history-view-content">
-            <GenLogsDetail detail={genLogsDetail} onRegen={onGenLogsRegen} />
+            <Suspense fallback={null}>
+              <GenLogsDetail detail={genLogsDetail} onRegen={onGenLogsRegen} />
+            </Suspense>
           </div>
         ) : view === "favorites" && favoritesCount === 0 ? (
           // 收藏列表为空：右侧同步为空，提示去收藏接口
           <div className="empty-editor">
-            <span className="big">⭐</span>
+            <span className="big">
+              <Icon name="star" />
+            </span>
             <span>{t("favorites.emptyEditor")}</span>
           </div>
         ) : api ? (
@@ -219,7 +231,9 @@ export function RightPane({
           />
         ) : (
           <div className="empty-editor" onContextMenu={onEmptyContextMenu}>
-            <span className="big">📄</span>
+            <span className="big">
+              <Icon name="doc" />
+            </span>
             <span>{t("editor.emptyHint")}</span>
           </div>
         )}

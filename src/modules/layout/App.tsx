@@ -40,7 +40,6 @@ import { useImports } from "../../hooks/useImports";
 import { useVcs } from "../../hooks/useVcs";
 import { useShortcuts } from "../../hooks/useShortcuts";
 import { useObjects } from "../../hooks/useObjects";
-import GenDataModal from "../object/GenDataModal";
 import { GenLogItem } from "../../commands";
 import { useT } from "../../i18n";
 
@@ -61,6 +60,7 @@ const FROG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 </svg>`;
 
 // 非首屏组件懒加载：仅在需要时下载对应 chunk
+const GenDataModal = lazy(() => import("../object/GenDataModal"));
 const Landing = lazy(() => import("./Landing").then((m) => ({ default: m.Landing })));
 const ApiDocModal = lazy(() =>
   import("../apidoc/ApiDocModal").then((m) => ({ default: m.ApiDocModal }))
@@ -905,6 +905,7 @@ export default function App() {
           </div>
 
           {genRegen && (
+            <Suspense fallback={null}>
             <GenDataModal
               obj={genRegen.obj}
               initialProps={genRegen.rec.props.map((p) => ({ key: p.key, enabled: p.enabled, mock: p.mock }))}
@@ -916,6 +917,7 @@ export default function App() {
               onDone={() => void genLogs.reload()}
               t={t}
             />
+            </Suspense>
           )}
 
           <AppModals

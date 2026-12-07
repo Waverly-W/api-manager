@@ -1,127 +1,182 @@
-/* 请求代码生成页签 */
+/*
+ * 请求代码生成页签 + 语言下拉（LangSelect）+ 表单文件字段 + 全局变量表格。
+ * 取值全部来自 tokens.css。
+ */
+
+/* ============ 代码生成页签 ============ */
 .codegen-root {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
 }
+/* 标题行（同时带 .section-title）：语言下拉 / 方向切换 / 复制按钮统一 --control-h */
 .codegen-head {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
   flex-shrink: 0;
+  gap: var(--sp-3);
 }
+/* .section-title 的大写与字距只作用于标题文字，不影响行内控件 */
+.codegen-head .btn,
+.codegen-head .scheme-switch,
+.codegen-head .codegen-lang-select-wrap {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.codegen-head .scheme-switch {
+  height: var(--control-h);
+}
+
+/* 库 / 框架切换（胶囊） */
 .codegen-libs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
   flex-shrink: 0;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
 }
 .codegen-lib {
-  background: var(--bg-input);
-  color: var(--text-faint);
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-4);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px 12px;
-  font-size: 12px;
+  border-radius: var(--radius-full);
+  background: var(--bg-input);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 .codegen-lib:hover {
+  border-color: var(--border-light);
   color: var(--text);
-  border-color: var(--accent);
 }
 .codegen-lib.active {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: var(--fw-medium);
 }
 .codegen-lib-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   flex-shrink: 0;
-  margin-top: 6px;
-  color: var(--accent);
-  font-size: 11.5px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: 6px;
-  padding: 4px 10px;
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
 }
+.codegen-lib-hint .i-icon {
+  font-size: var(--icon-sm);
+}
+
+/* 代码块 */
 .codegen-pre {
   flex: 1;
   min-height: 0;
-  margin: 10px 0 0;
+  margin: var(--sp-3) 0 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--bg-code);
   overflow: auto;
-  background: var(--bg-deep);
 }
 .codegen-pre .codegen-code {
   display: block;
-  padding: 12px;
-  line-height: 1.55;
+  padding: var(--sp-4);
+  background: transparent;
+  color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
   white-space: pre;
   user-select: text;
 }
 .codegen-hint {
   flex-shrink: 0;
+  margin-top: var(--sp-2);
   color: var(--text-faint);
-  font-size: 11px;
-  margin-top: 6px;
-}
-/* 浅色模式下覆盖 highlight.js github-dark 主题为浅色 token */
-:root[data-theme="light"] .codegen-code {
-  color: #24292e;
-  background: #ffffff;
-}
-:root[data-theme="light"] .codegen-code .hljs-comment,
-:root[data-theme="light"] .codegen-code .hljs-quote {
-  color: #6a737d;
-}
-:root[data-theme="light"] .codegen-code .hljs-keyword,
-:root[data-theme="light"] .codegen-code .hljs-selector-tag,
-:root[data-theme="light"] .codegen-code .hljs-subst {
-  color: #d73a49;
-}
-:root[data-theme="light"] .codegen-code .hljs-number,
-:root[data-theme="light"] .codegen-code .hljs-literal,
-:root[data-theme="light"] .codegen-code .hljs-variable,
-:root[data-theme="light"] .codegen-code .hljs-template-variable,
-:root[data-theme="light"] .codegen-code .hljs-tag .hljs-attr,
-:root[data-theme="light"] .codegen-code .hljs-built_in,
-:root[data-theme="light"] .codegen-code .hljs-builtin-name {
-  color: #005cc5;
-}
-:root[data-theme="light"] .codegen-code .hljs-string,
-:root[data-theme="light"] .codegen-code .hljs-doctag {
-  color: #032f62;
-}
-:root[data-theme="light"] .codegen-code .hljs-title,
-:root[data-theme="light"] .codegen-code .hljs-section,
-:root[data-theme="light"] .codegen-code .hljs-selector-id {
-  color: #6f42c1;
-}
-:root[data-theme="light"] .codegen-code .hljs-type,
-:root[data-theme="light"] .codegen-code .hljs-attr,
-:root[data-theme="light"] .codegen-code .hljs-attribute,
-:root[data-theme="light"] .codegen-code .hljs-name {
-  color: #22863a;
-}
-:root[data-theme="light"] .codegen-code .hljs-regexp,
-:root[data-theme="light"] .codegen-code .hljs-link {
-  color: #032f62;
-}
-:root[data-theme="light"] .codegen-code .hljs-symbol,
-:root[data-theme="light"] .codegen-code .hljs-bullet {
-  color: #e36209;
-}
-:root[data-theme="light"] .codegen-code .hljs-meta {
-  color: #6a737d;
+  font-size: var(--fs-xs);
 }
 
+/*
+ * 代码高亮配色：highlight.js 自带的 github-dark 主题（CodeTab 引入）只适合深色，
+ * 这里在 .codegen-pre 作用域内改用 --syntax-* 等语义令牌，深浅主题随令牌自动切换，
+ * 不再单独写浅色主题的裸色值。选择器多一层 .codegen-pre 以压过 github-dark 的复合选择器。
+ */
+.codegen-pre .codegen-code .hljs-keyword,
+.codegen-pre .codegen-code .hljs-doctag,
+.codegen-pre .codegen-code .hljs-template-tag,
+.codegen-pre .codegen-code .hljs-template-variable,
+.codegen-pre .codegen-code .hljs-type,
+.codegen-pre .codegen-code .hljs-selector-tag,
+.codegen-pre .codegen-code .hljs-variable.language_ {
+  color: var(--syntax-boolean);
+}
+.codegen-pre .codegen-code .hljs-title,
+.codegen-pre .codegen-code .hljs-title.class_,
+.codegen-pre .codegen-code .hljs-title.function_,
+.codegen-pre .codegen-code .hljs-attr,
+.codegen-pre .codegen-code .hljs-attribute,
+.codegen-pre .codegen-code .hljs-name,
+.codegen-pre .codegen-code .hljs-selector-id,
+.codegen-pre .codegen-code .hljs-selector-class,
+.codegen-pre .codegen-code .hljs-selector-attr,
+.codegen-pre .codegen-code .hljs-selector-pseudo {
+  color: var(--syntax-key);
+}
+.codegen-pre .codegen-code .hljs-string,
+.codegen-pre .codegen-code .hljs-regexp,
+.codegen-pre .codegen-code .hljs-link,
+.codegen-pre .codegen-code .hljs-meta .hljs-string {
+  color: var(--syntax-string);
+}
+.codegen-pre .codegen-code .hljs-number,
+.codegen-pre .codegen-code .hljs-literal,
+.codegen-pre .codegen-code .hljs-variable,
+.codegen-pre .codegen-code .hljs-operator,
+.codegen-pre .codegen-code .hljs-built_in,
+.codegen-pre .codegen-code .hljs-symbol,
+.codegen-pre .codegen-code .hljs-bullet {
+  color: var(--syntax-number);
+}
+.codegen-pre .codegen-code .hljs-comment,
+.codegen-pre .codegen-code .hljs-quote,
+.codegen-pre .codegen-code .hljs-code,
+.codegen-pre .codegen-code .hljs-formula,
+.codegen-pre .codegen-code .hljs-meta {
+  color: var(--syntax-null);
+}
+.codegen-pre .codegen-code .hljs-comment,
+.codegen-pre .codegen-code .hljs-quote {
+  font-style: italic;
+}
+.codegen-pre .codegen-code .hljs-subst {
+  color: var(--text);
+}
+.codegen-pre .codegen-code .hljs-section {
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+.codegen-pre .codegen-code .hljs-addition {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.codegen-pre .codegen-code .hljs-deletion {
+  background: var(--err-soft);
+  color: var(--err);
+}
+
+/* ============ 语言下拉（LangSelect：代码生成页签 / 设置） ============ */
 .codegen-lang-select-wrap {
   position: relative;
   display: inline-flex;
@@ -129,28 +184,36 @@
 .codegen-lang-select {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
+  gap: var(--sp-3);
+  height: var(--control-h);
   min-width: 230px;
-  padding: 0 12px;
-  cursor: pointer;
-  color: var(--text);
-  background: var(--bg-input);
+  padding: 0 var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: var(--fs-sm);
   outline: none;
+  cursor: pointer;
   user-select: none;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
-.codegen-lang-select:hover,
-.codegen-lang-select.open {
+.codegen-lang-select:hover {
+  border-color: var(--border-light);
+}
+.codegen-lang-select.open,
+.codegen-lang-select:focus-visible {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 .codegen-lang-icon {
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   object-fit: contain;
-  flex-shrink: 0;
 }
 .codegen-lang-icon-empty {
   width: 18px;
@@ -163,80 +226,92 @@
   white-space: nowrap;
 }
 .codegen-lang-caret {
-  color: var(--text-faint);
-  font-size: 11px;
   flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: var(--icon-sm);
+  transition: transform var(--dur) var(--ease-out);
+}
+.codegen-lang-select.open .codegen-lang-caret {
+  transform: rotate(180deg);
 }
 .codegen-lang-pop {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + var(--sp-1));
   left: 0;
-  z-index: 200;
-  min-width: 230px;
-  max-height: 320px;
-  overflow-y: auto;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  padding: 4px;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  animation: menu-in 0.12s ease;
+  gap: var(--sp-0);
+  min-width: 230px;
+  max-height: 320px;
+  padding: var(--sp-1);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  animation: menu-in var(--dur-fast) var(--ease-out);
 }
 .codegen-lang-opt {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 13px;
+  gap: var(--sp-3);
+  height: 30px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
   color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
 }
 .codegen-lang-opt:hover {
   background: var(--bg-hover);
 }
 .codegen-lang-opt.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: var(--fw-medium);
 }
 
+/* ============ 表单字段：文本 / 文件类型 ============ */
 .kv-filetype select {
+  width: 100%;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 3px 4px;
-  font-size: 12px;
-  cursor: pointer;
+  font-size: var(--fs-sm);
   outline: none;
-  width: 100%;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.kv-filetype select:hover {
+  border-color: var(--border-light);
+}
+.kv-filetype select:focus {
+  border-color: var(--accent);
 }
 .kv-file-cell {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 .kv-file-path {
   flex: 1;
   min-width: 0;
-  cursor: pointer;
-  color: var(--accent) !important;
+  color: var(--accent-text) !important;
   text-decoration: underline dotted;
+  cursor: pointer;
 }
 .kv-file-btn {
   flex-shrink: 0;
-  padding: 2px 6px;
-  line-height: 1.4;
 }
 
+/* ============ 全局变量表格 ============ */
 .env-var-table td:nth-child(2) input,
 .env-var-table td:nth-child(3) input {
   font-family: var(--font-mono);
 }
-
 /* 全局变量超过约 10 行后内部滚动 */
 .env-var-scroll {
   max-height: 360px;
@@ -244,4 +319,3 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-

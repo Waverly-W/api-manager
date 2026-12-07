@@ -3,6 +3,7 @@ import { PacketField, PacketFieldKind, emptyPacketField } from "../../../types";
 import { KIND_LABELS, buildPacket } from "../../../utils/packet";
 import { CopyBtn } from "./CopyBtn";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 const KINDS: PacketFieldKind[] = ["fixed", "var", "varlen"];
 
@@ -57,7 +58,7 @@ export function PacketEditorList({ fields, onChange }: Props) {
         <span className="section-title">{t("net.fieldList")}</span>
         <span className="help">{t("net.valueHint")}</span>
         <button className="btn small" onClick={add}>
-          ＋ {t("net.addField")}
+          <Icon name="plus" /> {t("net.addField")}
         </button>
       </div>
 
@@ -147,7 +148,11 @@ export function PacketEditorList({ fields, onChange }: Props) {
                       title={err || t("net.valueHint")}
                       onChange={(e) => update(i, { value: e.target.value })}
                     />
-                    {err && <div className="packet-err">⚠ {err}</div>}
+                    {err && (
+                      <div className="packet-err">
+                        <Icon name="warning" /> {err}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <input
@@ -158,19 +163,31 @@ export function PacketEditorList({ fields, onChange }: Props) {
                     />
                   </td>
                   <td className="col-act">
-                    <button className="icon-btn" title={t("net.moveUp")} disabled={i === 0} onClick={() => move(i, -1)}>
-                      ↑
+                    <button
+                      className="icon-btn"
+                      title={t("net.moveUp")}
+                      aria-label={t("net.moveUp")}
+                      disabled={i === 0}
+                      onClick={() => move(i, -1)}
+                    >
+                      <Icon name="arrowUp" />
                     </button>
                     <button
                       className="icon-btn"
                       title={t("net.moveDown")}
+                      aria-label={t("net.moveDown")}
                       disabled={i === fields.length - 1}
                       onClick={() => move(i, 1)}
                     >
-                      ↓
+                      <Icon name="arrowDown" />
                     </button>
-                    <button className="icon-btn" title={t("common.delete")} onClick={() => remove(i)}>
-                      ✕
+                    <button
+                      className="icon-btn danger"
+                      title={t("common.delete")}
+                      aria-label={t("common.delete")}
+                      onClick={() => remove(i)}
+                    >
+                      <Icon name="close" />
                     </button>
                   </td>
                 </tr>

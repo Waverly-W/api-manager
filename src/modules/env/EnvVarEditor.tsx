@@ -1,5 +1,6 @@
 import { EnvVariable } from "../../types";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 
 interface Props {
   rows: EnvVariable[];
@@ -81,8 +82,13 @@ export function EnvVarEditor({ rows, onChange }: Props) {
                 />
               </td>
               <td>
-                <button className="kv-remove" title={t("envVar.removeTip")} onClick={() => remove(i)}>
-                  🗑
+                <button
+                  className="kv-remove"
+                  title={t("envVar.removeTip")}
+                  aria-label={t("envVar.removeTip")}
+                  onClick={() => remove(i)}
+                >
+                  <Icon name="delete" />
                 </button>
               </td>
             </tr>
@@ -91,7 +97,7 @@ export function EnvVarEditor({ rows, onChange }: Props) {
       </table>
       </div>
       <button className="btn small kv-add" onClick={add}>
-        + {t("envVar.add")}
+        <Icon name="plus" /> {t("envVar.add")}
       </button>
     </div>
   );

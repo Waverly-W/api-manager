@@ -12,6 +12,7 @@ import { Modal } from "../../layout/Modal";
 import { renderMockBody } from "../../../utils/mockData";
 import { prettyXml } from "../../../utils/format";
 import { WEBHOOK_PRESETS } from "../webhook/templates";
+import { Icon, IconName } from "../../../components/Icon";
 
 // 代码生成页签：highlight.js 体积较大，按需懒加载（首次打开「代码」页签时才下载）
 const CodeTab = lazy(() => import("./CodeTab").then((m) => ({ default: m.CodeTab })));
@@ -20,6 +21,18 @@ type Tab = "params" | "path" | "headers" | "body" | "prescript" | "response" | "
 
 /** 面包屑最多直接展示的层级数，超出时折叠中间层级为 … */
 const BREADCRUMB_MAX = 5;
+
+/** 彩蛋飘落图标：彩蛋动画颜色为装饰色，保留字面值（不跟随主题令牌） */
+const EGG_ICONS: { name: IconName; color: string }[] = [
+  { name: "fireworks", color: "#ff6b6b" },
+  { name: "star", color: "#ffd43b" },
+  { name: "gift", color: "#f783ac" },
+  { name: "like", color: "#ff8787" },
+  { name: "rocket", color: "#74c0fc" },
+  { name: "fireworks", color: "#b197fc" },
+  { name: "star", color: "#ffa94d" },
+  { name: "gift", color: "#69db7c" },
+];
 
 /** 文档页签 Path 变量可选类型（Path 仅支持基本标量类型） */
 const PATH_DOC_TYPES = ["String", "Integer", "Float"];
@@ -476,10 +489,12 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                 fontSize: `${14 + (i % 6) * 7}px`,
               }}
             >
-              {["🎉", "✨", "⭐", "🎊", "💫", "🎈", "🌟", "🎇"][i % 8]}
+              <Icon name={EGG_ICONS[i % EGG_ICONS.length].name} style={{ color: EGG_ICONS[i % EGG_ICONS.length].color }} />
             </span>
           ))}
-          <div className="egg-text">🎉 Bluefrog 🎉</div>
+          <div className="egg-text">
+            <Icon name="fireworks" /> Bluefrog <Icon name="fireworks" />
+          </div>
         </div>
       )}
       {crumbs.length > 0 && (
@@ -615,7 +630,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                 : t("tab.noVersion")
             }
           >
-            💾 {t("tab.save")}
+            <Icon name="save" /> {t("tab.save")}
           </button>
         )}
       </div>
@@ -653,14 +668,14 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             api.body.mode !== "none" &&
             ((api.body.mode === "binary" && api.body.binaryPath) ||
               (api.body.mode !== "binary" && api.body.raw)) && (
-              <span className="count">•</span>
+              <span className="dot tab-dot" />
             )}
-          {isRealtime && api.body.raw.trim() && <span className="count">•</span>}
+          {isRealtime && api.body.raw.trim() && <span className="dot tab-dot" />}
         </div>
         {!isRealtime && !isGraphql && (
           <div className={`tab ${tab === "prescript" ? "active" : ""}`} onClick={() => switchTab("prescript")}>
             {t("editor.prescriptTab")}
-            {(api.prescript ?? "").trim() && <span className="count">•</span>}
+            {(api.prescript ?? "").trim() && <span className="dot tab-dot" />}
           </div>
         )}
         <div
@@ -672,7 +687,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
         </div>
         {enableMock && !isRealtime && !isGraphql && !isWebdav && !isMcp && !isWebhook && (
           <div className={`tab ${tab === "mock" ? "active" : ""}`} onClick={() => switchTab("mock")}>
-            Mock{api.mock.enabled && <span className="count">●</span>}
+            Mock{api.mock.enabled && <span className="dot tab-dot ok" />}
           </div>
         )}
         <div className={`tab ${tab === "desc" ? "active" : ""}`} onClick={() => switchTab("desc")}>
@@ -715,7 +730,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
               {t("editor.pathVars")} <span className="help">{t("editor.pathVarsHint")}</span>
             </div>
             {api.params.length === 0 ? (
-              <div style={{ color: "var(--text-faint)", fontSize: 12, padding: "4px 2px" }}>
+              <div className="editor-note is-pad">
                 {t("editor.pathEmpty")}
               </div>
             ) : (
@@ -731,7 +746,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                 readonlyKey
               />
             )}
-            <div style={{ color: "var(--text-faint)", fontSize: 11, marginTop: 6 }}>
+            <div className="editor-note is-sm">
               {t("editor.pathHint")}
             </div>
           </div>
@@ -769,19 +784,21 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             {wsMode === "binary" ? (
               <div className="binary-picker">
                 <button className="btn" onClick={pickBinaryFile}>
-                  📁 {t("editor.pickFile")}
+                  <Icon name="folderOpen" /> {t("editor.pickFile")}
                 </button>
                 {api.body.binaryPath ? (
                   <div className="binary-file">
                     <span className="binary-file-path" title={api.body.binaryPath}>
-                      📄 {api.body.binaryPath}
+                      <Icon name="file" /> {api.body.binaryPath}
                     </span>
                     <button
                       type="button"
-                      className="btn small"
+                      className="btn small icon-only"
+                      title={t("editor.clearFile")}
+                      aria-label={t("editor.clearFile")}
                       onClick={() => set({ body: { ...api.body, binaryPath: "" } })}
                     >
-                      ✕
+                      <Icon name="close" />
                     </button>
                   </div>
                 ) : null}
@@ -835,7 +852,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                 />
               </div>
             )}
-            <div style={{ color: "var(--text-faint)", fontSize: 12, marginTop: 8 }}>
+            <div className="editor-note is-gap">
               {t("editor.wsNoMock")}
             </div>
           </div>
@@ -876,7 +893,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             </div>
             {isMcp && <div className="tab-hint-bar">{t("editor.mcpBodyHint")}</div>}
             {!isGraphql && api.body.mode === "none" && (
-              <div style={{ color: "var(--text-faint)", fontSize: 12 }}>{t("editor.noBody")}</div>
+              <div className="editor-note">{t("editor.noBody")}</div>
             )}
             {!isGraphql && api.body.mode === "form" && (
               <>
@@ -889,7 +906,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                   showFileType
                   allowBatch
                 />
-                <div style={{ color: "var(--text-faint)", fontSize: 11, marginTop: 6 }}>
+                <div className="editor-note is-sm">
                   {t("editor.fileTypeHint")}
                 </div>
               </>
@@ -944,12 +961,12 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             {api.body.mode === "binary" && (
               <div className="binary-picker">
                 <button className="btn" onClick={pickBinaryFile}>
-                  📁 {t("editor.pickFile")}
+                  <Icon name="folderOpen" /> {t("editor.pickFile")}
                 </button>
                 {api.body.binaryPath ? (
                   <div className="binary-file">
                     <span className="binary-file-path" title={api.body.binaryPath}>
-                      📄 {api.body.binaryPath}
+                      <Icon name="file" /> {api.body.binaryPath}
                     </span>
                     <button
                       className="btn small"
@@ -959,7 +976,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                     </button>
                   </div>
                 ) : (
-                  <div style={{ color: "var(--text-faint)", fontSize: 12 }}>
+                  <div className="editor-note">
                     {t("editor.binaryHint")}
                   </div>
                 )}
@@ -1006,11 +1023,12 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                     <option>text/html</option>
                   </select>
                   <button
-                    className="btn small"
+                    className="btn icon-only"
                     title={t("editor.removeResponse")}
+                    aria-label={t("editor.removeResponse")}
                     onClick={() => removeResponse(r.id)}
                   >
-                    ✕
+                    <Icon name="close" />
                   </button>
                 </div>
                 <textarea
@@ -1024,7 +1042,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             ))}
             <div className="response-actions">
               <button className="btn btn-sm" onClick={addResponse}>
-                ＋ {t("editor.addResponse")}
+                <Icon name="plus" /> {t("editor.addResponse")}
               </button>
             </div>
           </div>
@@ -1045,13 +1063,13 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             </div>
             <div className="prescript-toolbar">
               <button className="btn-sm mock-body-test" onClick={genExample}>
-                ✨ {t("editor.prescriptGen")}
+                <Icon name="magic" /> {t("editor.prescriptGen")}
               </button>
               <button
                 className="btn-sm mock-body-test"
                 onClick={() => setSnippetsOpen(true)}
               >
-                📋 {t("editor.prescriptSnippets")}
+                <Icon name="list" /> {t("editor.prescriptSnippets")}
               </button>
               <button
                 className="btn-sm mock-body-test"
@@ -1061,7 +1079,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                   void runPreScriptTest();
                 }}
               >
-                {preTesting ? "…" : "▶"} {t("editor.prescriptTest")}
+                <Icon name={preTesting ? "loading" : "play"} spin={preTesting} /> {t("editor.prescriptTest")}
               </button>
               <span className="mock-body-hint">{t("editor.prescriptHelp")}</span>
             </div>
@@ -1070,7 +1088,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
 
         {/* 代码片段弹窗：点击插入到编辑器末尾 */}
         {snippetsOpen && (
-          <Modal title={t("editor.prescriptSnippets")} onClose={() => setSnippetsOpen(false)} className="prescript-snippets-modal">
+          <Modal title={t("editor.prescriptSnippets")} icon="list" onClose={() => setSnippetsOpen(false)} className="prescript-snippets-modal">
             <div className="prescript-snippets">
               {PRESCRIPT_SNIPPETS.map((s) => (
                 <button
@@ -1091,7 +1109,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
 
         {/* 测试运行弹窗：展示 console 日志与脚本返回值 */}
         {testOpen && (
-          <Modal title={t("editor.prescriptTest")} onClose={() => setTestOpen(false)} className="prescript-result-modal">
+          <Modal title={t("editor.prescriptTest")} icon="play" onClose={() => setTestOpen(false)} className="prescript-result-modal">
             {preTesting ? (
               <div className="prescript-running">{t("editor.prescriptRunning")}</div>
             ) : preResult ? (
@@ -1114,12 +1132,11 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
         {enableMock && tab === "mock" && (
           <div>
             <div className="meta-row">
-              <label className="meta-item" style={{ cursor: "pointer" }}>
+              <label className="meta-item meta-check">
                 <input
                   type="checkbox"
                   checked={api.mock.enabled}
                   onChange={(e) => set({ mock: { ...api.mock, enabled: e.target.checked } })}
-                  style={{ width: "auto" }}
                 />
                 {t("editor.enableMockHint")}
               </label>
@@ -1187,7 +1204,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
                 disabled={mockTesting}
                 onClick={() => void runMockTest()}
               >
-                {mockTesting ? "…" : "🧪"} {t("editor.mockTest")}
+                <Icon name={mockTesting ? "loading" : "experiment"} spin={mockTesting} /> {t("editor.mockTest")}
               </button>
             </div>
             {mockAt !== null && (
@@ -1214,6 +1231,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             {mockTestResult !== null && (
               <Modal
                 title={`${t("editor.mockTest")}${mockTestOk ? "" : " — " + t("editor.mockTestError")}`}
+                icon={mockTestOk ? "experiment" : "warning"}
                 onClose={() => setMockTestResult(null)}
                 className="modal-mock-test"
                 maskClassName="objects-import-mask"
@@ -1702,15 +1720,16 @@ export function DocParamsEditor({ api, set, objectsList, objectsStore }: { api: 
                       onClick={() => setObjPick({ source, keys: row.keys })}
                     >
                       <span className="doc-object-pick-name">{row.objectName || "—"}</span>
-                      <span className="doc-object-pick-caret">▾</span>
+                      <Icon name="chevronDown" className="doc-object-pick-caret" />
                     </button>
                     {row.objectName && (
                       <button
                         className="doc-object-pick-clear"
                         title={T("editor.clearObjectName")}
+                        aria-label={T("editor.clearObjectName")}
                         onClick={() => updateName(source, row.keys, "")}
                       >
-                        ✕
+                        <Icon name="close" />
                       </button>
                     )}
                   </div>
@@ -1819,9 +1838,10 @@ export function DocParamsEditor({ api, set, objectsList, objectsStore }: { api: 
                   <button
                     className="btn-sm"
                     title={T("editor.clearObjectName")}
+                    aria-label={T("editor.clearObjectName")}
                     onClick={unbindBodyObject}
                   >
-                    ✕
+                    <Icon name="close" />
                   </button>
                 </>
               )}

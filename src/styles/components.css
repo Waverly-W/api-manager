@@ -545,16 +545,15 @@ input[type="radio"] {
   padding: var(--sp-5) var(--sp-6);
   overflow-y: auto;
 }
-.modal-body label {
+.modal-body :where(label) {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
   font-size: var(--fs-sm);
   color: var(--text-dim);
 }
-.modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-.modal-body select,
-.modal-body textarea {
+/* :where() 把优先级压到 (0,1,0)，弹窗内各模块的输入框类可直接覆盖 */
+.modal-body :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
   min-height: var(--control-h-lg);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
@@ -567,13 +566,11 @@ input[type="radio"] {
     border-color var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast) var(--ease);
 }
-.modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
-.modal-body select:focus,
-.modal-body textarea:focus {
+.modal-body :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):focus {
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
-.modal-body textarea {
+.modal-body :where(textarea) {
   min-height: 64px;
   line-height: var(--lh);
   resize: vertical;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal } from "../layout/Modal";
 import { CopyBtn } from "../api/common/CopyBtn";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 
 interface Props {
   name: string;
@@ -30,6 +31,7 @@ export function MarkdownModal({ name, html, md, onSave, onClose }: Props) {
   return (
     <Modal
       title={`${t("markdown.title")} · ${name}`}
+      icon="notes"
       onClose={onClose}
       className="md-modal"
       footer={
@@ -39,10 +41,12 @@ export function MarkdownModal({ name, html, md, onSave, onClose }: Props) {
           </button>
           <CopyBtn text={md} title={t("markdown.copySource")} />
           <button className="btn" disabled={!!busy} onClick={() => void save("md")}>
-            {busy === "md" ? t("markdown.saving") : "💾 " + t("markdown.saveMd")}
+            <Icon name={busy === "md" ? "loading" : "save"} spin={busy === "md"} />
+            {busy === "md" ? t("markdown.saving") : t("markdown.saveMd")}
           </button>
           <button className="btn primary" disabled={!!busy} onClick={() => void save("html")}>
-            {busy === "html" ? t("markdown.saving") : "💾 " + t("markdown.saveHtml")}
+            <Icon name={busy === "html" ? "loading" : "save"} spin={busy === "html"} />
+            {busy === "html" ? t("markdown.saving") : t("markdown.saveHtml")}
           </button>
         </>
       }

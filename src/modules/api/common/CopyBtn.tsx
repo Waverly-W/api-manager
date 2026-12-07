@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   /** 待复制的文本（空字符串时按钮置灰） */
@@ -37,7 +38,15 @@ export function CopyBtn({ text, className = "", title }: Props) {
       title={title || t("common.copyText")}
       onClick={() => void copy()}
     >
-      {copied ? `✅ ${t("common.copied")}` : `📋 ${t("common.copyText")}`}
+      {copied ? (
+        <>
+          <Icon name="check" /> {t("common.copied")}
+        </>
+      ) : (
+        <>
+          <Icon name="copy" /> {t("common.copyText")}
+        </>
+      )}
     </button>
   );
 }

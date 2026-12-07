@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSettings, TreeNode, mqKindLabel } from "../../types";
 import { HistoryDay, HistorySummary, setFolderCollapsed } from "../../commands";
-import { HistoryList } from "../history/HistoryList";
-import ObjectsTree from "../object/ObjectsTree";
 import { ObjectImportResult, ObjectStore, ObjectUsageItem } from "../../types";
 import { FormatIcon } from "./FormatSelect";
 import { useT } from "../../i18n";
-import { GenLogsList } from "../gen-records/GenLogsList";
 import { FavoritesList } from "../favorite/FavoritesList";
 import { NodeTypeIcon } from "./NodeTypeIcon";
+import { Icon } from "../../components/Icon";
+
+// 对象管理 / 生成记录 / 请求历史只在切换到对应视图时才需要，按需加载以减小首屏主包
+const ObjectsTree = lazy(() => import("../object/ObjectsTree"));
+const GenLogsList = lazy(() => import("../gen-records/GenLogsList").then((m) => ({ default: m.GenLogsList })));
+const HistoryList = lazy(() => import("../history/HistoryList").then((m) => ({ default: m.HistoryList })));
 import { GenLogItem } from "../../commands";
 
 export type AppView = "api" | "history" | "objects" | "genlogs" | "favorites";
@@ -442,12 +445,18 @@ function NodeRow({
           <div className={`drop-indicator ${dropPos}`} />
         )}
         {isFolder ? (
-          <span className={`caret ${open ? "open" : ""}`}>▶</span>
+          <span className={`caret ${open ? "open" : ""}`}>
+            <Icon name="caretRight" />
+          </span>
         ) : (
           <span className="caret"></span>
         )}
         <span className="node-icon">
-          {isFolder ? "📁" : <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />}
+          {isFolder ? (
+            <Icon name={open ? "folderOpen" : "folder"} />
+          ) : (
+            <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />
+          )}
         </span>
         {deprecated && (
           <span className="node-dep-badge" title={t("sidebar.deprecatedBadge")}>
@@ -480,34 +489,37 @@ function NodeRow({
             <button
               className="node-action"
               title={t("sidebar.newApiIn")}
+              aria-label={t("sidebar.newApiIn")}
               onClick={(e) => {
                 e.stopPropagation();
                 onNewApi(node.path);
               }}
             >
-              +
+              <Icon name="plus" />
             </button>
           )}
           <button
             className="node-action"
             title={isFolder ? t("sidebar.editInfo") : t("sidebar.rename")}
+            aria-label={isFolder ? t("sidebar.editInfo") : t("sidebar.rename")}
             onClick={(e) => {
               e.stopPropagation();
               if (isFolder) onEditInfo(node);
               else onRename(node);
             }}
           >
-            ✎
+            <Icon name="edit" />
           </button>
           <button
             className="node-action del"
             title={t("sidebar.delete")}
+            aria-label={t("sidebar.delete")}
             onClick={(e) => {
               e.stopPropagation();
               onDelete(node);
             }}
           >
-            🗑
+            <Icon name="delete" />
           </button>
         </span>
       </div>
@@ -552,11 +564,12 @@ function NodeRow({
           ))}
           {!filter && depFilter === "all" && (
             <div
-              className="node"
-              style={{ paddingLeft: indent + depth * 14 + 10, color: "var(--text-faint)", fontSize: 12 }}
+              className="node tree-add-folder"
+              style={{ paddingLeft: indent + depth * 14 + 10 }}
               onClick={() => onNewFolder(node.path)}
             >
-              ＋ {t("sidebar.newFolder")}
+              <Icon name="folderPlus" />
+              {t("sidebar.newFolder")}
             </div>
           )}
         </div>
@@ -780,7 +793,7 @@ export function Sidebar(props: Props) {
           <>
             <div className="sidebar-search-row">
             <div className="search-box">
-              <span className="icon">🔍</span>
+              <Icon name="search" className="icon" />
               <input
                 placeholder={t("sidebar.search")}
                 value={filter}
@@ -794,9 +807,7 @@ export function Sidebar(props: Props) {
                   title={t("common.clear")}
                   aria-label={t("common.clear")}
                 >
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
-                    <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-                  </svg>
+                  <Icon name="closeSmall" />
                 </button>
               )}
               <button
@@ -805,9 +816,7 @@ export function Sidebar(props: Props) {
                 title={t("sidebar.advSearch")}
                 aria-label={t("sidebar.advSearch")}
               >
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
-                  <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
-                </svg>
+                <Icon name="chevronDown" />
               </button>
             </div>
             <select
@@ -827,15 +836,8 @@ export function Sidebar(props: Props) {
               title={allCollapsed ? t("sidebar.expandAll") : t("sidebar.collapseAll")}
               aria-label={allCollapsed ? t("sidebar.expandAll") : t("sidebar.collapseAll")}
             >
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-                {allCollapsed ? (
-                  // 全部收起时：点击展开全部（向外双向箭头）
-                  <path d="M12 5.83 15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z" />
-                ) : (
-                  // 存在展开的分组时：点击收起全部（向内双向箭头）
-                  <path d="M7.41 18.59 8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z" />
-                )}
-              </svg>
+              {/* 全部收起时：点击展开全部；存在展开的分组时：点击收起全部 */}
+              <Icon name={allCollapsed ? "expandAll" : "collapseAll"} />
             </button>
           </div>
           {advOpen && (
@@ -905,35 +907,37 @@ export function Sidebar(props: Props) {
           </>
         ) : view === "genlogs" ? (
           <div className="history-side-header">
-            <span className="history-side-title">📄 {t("sidebar.genLogs")}</span>
+            <span className="history-side-title">
+              <Icon name="doc" /> {t("sidebar.genLogs")}
+            </span>
             <button
               className="icon-btn"
               onClick={() => onSwitchView("api")}
               title={t("history.back")}
               aria-label={t("history.back")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z" />
-              </svg>
+              <Icon name="code" />
             </button>
           </div>
         ) : view === "objects" ? (
           <div className="history-side-header">
-            <span className="history-side-title">🗂️ {t("objects.title")}</span>
+            <span className="history-side-title">
+              <Icon name="cube" /> {t("objects.title")}
+            </span>
             <button
               className="icon-btn"
               onClick={() => onSwitchView("api")}
               title={t("history.back")}
               aria-label={t("history.back")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z" />
-              </svg>
+              <Icon name="code" />
             </button>
           </div>
         ) : view === "favorites" ? (
           <div className="history-side-header">
-            <span className="history-side-title">⭐ {t("sidebar.favorites")}</span>
+            <span className="history-side-title">
+              <Icon name="star" /> {t("sidebar.favorites")}
+            </span>
             <span className="history-side-count">{favorites.length}</span>
             <button
               className="icon-btn"
@@ -941,9 +945,7 @@ export function Sidebar(props: Props) {
               title={t("history.back")}
               aria-label={t("history.back")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z" />
-              </svg>
+              <Icon name="code" />
             </button>
           </div>
         ) : (
@@ -955,9 +957,7 @@ export function Sidebar(props: Props) {
               title={t("history.back")}
               aria-label={t("history.back")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z" />
-              </svg>
+              <Icon name="code" />
             </button>
           </div>
         )}
@@ -1024,12 +1024,9 @@ export function Sidebar(props: Props) {
               />
             ))}
             {!filter.trim() && depFilter === "all" && (
-              <div
-                className="node"
-                style={{ paddingLeft: 10, color: "var(--text-faint)", fontSize: 12 }}
-                onClick={() => onNewFolder("")}
-              >
-                ＋ {t("sidebar.newFolder")}
+              <div className="node tree-add-folder" onClick={() => onNewFolder("")}>
+                <Icon name="folderPlus" />
+                {t("sidebar.newFolder")}
               </div>
             )}
           </div>
@@ -1047,6 +1044,8 @@ export function Sidebar(props: Props) {
         )}
         {!loading && !tree && <div className="tree-root">{t("sidebar.emptyTree")}</div>}
       </div>
+      {/* 局部 Suspense：分包加载期间只空出列表区，不触发 App 顶层的整页 fallback */}
+      <Suspense fallback={null}>
       {view === "objects" && (
         <ObjectsTree
           store={props.objectsStore}
@@ -1101,6 +1100,7 @@ export function Sidebar(props: Props) {
           onStartDiff={props.onHistoryStartDiff}
         />
       )}
+      </Suspense>
       <div className="sidebar-footer" onContextMenu={(e) => e.preventDefault()}>
         <button
           className={`icon-btn ${view === "api" ? "active" : ""}`}
@@ -1108,9 +1108,7 @@ export function Sidebar(props: Props) {
           title={t("sidebar.api")}
           aria-label={t("sidebar.api")}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M14 12l-2 2-2-2 2-2 2 2zm-2-6 2.12 2.12 2.5-2.5L12 1 7.38 5.62l2.5 2.5L12 6zm-6 6 2.12-2.12-2.5-2.5L1 12l4.62 4.62 2.5-2.5L6 12zm12 0-2.12 2.12 2.5 2.5L23 12l-4.62-4.62-2.5 2.5L18 12zm-6 6-2.12-2.12-2.5 2.5L12 23l4.62-4.62-2.5-2.5L12 18z" />
-          </svg>
+          <Icon name="api" />
         </button>
         <button
           className={`icon-btn ${view === "objects" ? "active" : ""}`}
@@ -1118,9 +1116,7 @@ export function Sidebar(props: Props) {
           title={t("objects.title")}
           aria-label={t("objects.title")}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M21 7.6 12 3 3 7.6v8.8L12 21l9-4.6V7.6zM12 4.7l6.8 3.5-6.8 3.5-6.8-3.5L12 4.7zm-6.5 9.2v-4.7l5.7 2.9v4.7l-5.7-2.9zm7.3 2.9v-4.7l5.7-2.9v4.7l-5.7 2.9z" />
-          </svg>
+          <Icon name="cube" />
         </button>
         <button
           className={`icon-btn ${view === "history" ? "active" : ""}`}
@@ -1128,9 +1124,7 @@ export function Sidebar(props: Props) {
           title={view === "history" ? t("history.back") : t("history.title")}
           aria-label={t("history.title")}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z" />
-          </svg>
+          <Icon name="history" />
         </button>
         {vcs && (
           <>
@@ -1140,9 +1134,7 @@ export function Sidebar(props: Props) {
               title={t("vcs.syncTip", { vcs: vcs === "git" ? "git pull" : "svn update" })}
               aria-label={t("vcs.sync")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
-              </svg>
+              <Icon name="refresh" />
             </button>
             <button
               className="icon-btn"
@@ -1150,9 +1142,7 @@ export function Sidebar(props: Props) {
               title={t("vcs.pushTip")}
               aria-label={t("vcs.push")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M5 20h14v-2H5v2zM12 4l-6 6h4v5h4v-5h4l-6-6z" />
-              </svg>
+              <Icon name="upload" />
             </button>
           </>
         )}
@@ -1162,9 +1152,7 @@ export function Sidebar(props: Props) {
           title={t("sidebar.genLogs")}
           aria-label={t("sidebar.genLogs")}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-          </svg>
+          <Icon name="doc" />
         </button>
         <button
           className={`icon-btn ${view === "favorites" ? "active" : ""}`}
@@ -1172,26 +1160,19 @@ export function Sidebar(props: Props) {
           title={view === "favorites" ? t("history.back") : t("sidebar.favorites")}
           aria-label={t("sidebar.favorites")}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-          </svg>
+          <Icon name="star" />
         </button>
         <button className="icon-btn" onClick={onOpenSettings} title={t("sidebar.settings")} aria-label={t("sidebar.settings")}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
-          </svg>
+          <Icon name="setting" />
         </button>
         {view === "objects" && (
           <button
             className="icon-btn objects-import-btn"
-            style={{ marginLeft: "auto" }}
             onClick={() => setObjImportMenu(!objImportMenu)}
             title={t("objects.importFile")}
             aria-label={t("objects.importFile")}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-              <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-            </svg>
+            <Icon name="download" />
           </button>
         )}
         {objImportMenu && (
@@ -1205,7 +1186,9 @@ export function Sidebar(props: Props) {
                   setObjDdlOpen(true);
                 }}
               >
-                <span className="import-menu-icon">📝</span>
+                <span className="import-menu-icon">
+                  <Icon name="notes" />
+                </span>
                 {t("objects.importDdlText")}
               </button>
               <button
@@ -1214,7 +1197,9 @@ export function Sidebar(props: Props) {
                   objFileRef.current?.click();
                 }}
               >
-                <span className="import-menu-icon">📄</span>
+                <span className="import-menu-icon">
+                  <Icon name="file" />
+                </span>
                 {t("objects.importDdlFile")}
               </button>
             </div>
@@ -1238,9 +1223,7 @@ export function Sidebar(props: Props) {
         />
         {view === "api" && onExport && settings?.exportEnabled !== false && (
           <button className="icon-btn" onClick={onExport} title={t("sidebar.export")} aria-label={t("sidebar.export")}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-              <path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z" />
-            </svg>
+            <Icon name="export" />
           </button>
         )}
         {view === "api" && onImportPostman && settings?.importEnabled !== false && (
@@ -1251,9 +1234,7 @@ export function Sidebar(props: Props) {
               title={t("sidebar.import")}
               aria-label={t("sidebar.import")}
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-              </svg>
+              <Icon name="download" />
             </button>
             {importMenu && (
               <>
@@ -1551,7 +1532,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                📁 {t("sidebar.newFolder")}
+                <Icon name="folderPlus" />
+                {t("sidebar.newFolder")}
               </button>
               <button
                 onClick={() => {
@@ -1559,7 +1541,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                🌐 {t("sidebar.newApi")}
+                <Icon name="api" />
+                {t("sidebar.newApi")}
               </button>
               <div className="node-ctx-sep" />
               <button
@@ -1568,7 +1551,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                📤 {t("sidebar.exportNode")}
+                <Icon name="export" />
+                {t("sidebar.exportNode")}
               </button>
               {onViewMarkdown && (
                 <button
@@ -1577,7 +1561,8 @@ export function Sidebar(props: Props) {
                     setMenu(null);
                   }}
                 >
-                  📝 {t("sidebar.viewMarkdown")}
+                  <Icon name="notes" />
+                  {t("sidebar.viewMarkdown")}
                 </button>
               )}
               {onViewApiDoc && (
@@ -1587,7 +1572,8 @@ export function Sidebar(props: Props) {
                     setMenu(null);
                   }}
                 >
-                  📄 {t("sidebar.viewApiDoc")}
+                  <Icon name="doc" />
+                  {t("sidebar.viewApiDoc")}
                 </button>
               )}
               <button
@@ -1596,7 +1582,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                📋 {t("sidebar.copy")}
+                <Icon name="copy" />
+                {t("sidebar.copy")}
               </button>
               <button
                 onClick={() => {
@@ -1604,7 +1591,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                📊 {t("sidebar.stats")}
+                <Icon name="chart" />
+                {t("sidebar.stats")}
               </button>
               <button
                 onClick={() => {
@@ -1612,7 +1600,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                ✎ {t("sidebar.editInfo")}
+                <Icon name="editInfo" />
+                {t("sidebar.editInfo")}
               </button>
               <div className="node-ctx-sep" />
               <button
@@ -1621,7 +1610,7 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                {menu.node.deprecated ? "✅ " : "🚫 "}
+                <Icon name={menu.node.deprecated ? "success" : "forbid"} />
                 {menu.node.deprecated
                   ? t("sidebar.unmarkDeprecated")
                   : t("sidebar.markDeprecated")}
@@ -1633,7 +1622,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                🗑 {t("sidebar.delete")}
+                <Icon name="delete" />
+                {t("sidebar.delete")}
               </button>
             </>
           ) : (
@@ -1644,7 +1634,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                ✎ {t("sidebar.rename")}
+                <Icon name="edit" />
+                {t("sidebar.rename")}
               </button>
               <button
                 onClick={() => {
@@ -1652,9 +1643,17 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                {menu.node.uuid && favoriteUuids.has(menu.node.uuid)
-                  ? `★ ${t("sidebar.removeFavorite")}`
-                  : `☆ ${t("sidebar.addFavorite")}`}
+                {menu.node.uuid && favoriteUuids.has(menu.node.uuid) ? (
+                  <>
+                    <Icon name="star" theme="filled" />
+                    {t("sidebar.removeFavorite")}
+                  </>
+                ) : (
+                  <>
+                    <Icon name="star" />
+                    {t("sidebar.addFavorite")}
+                  </>
+                )}
               </button>
               {enableVersion && (
                 <button
@@ -1663,7 +1662,8 @@ export function Sidebar(props: Props) {
                     setMenu(null);
                   }}
                 >
-                  📑 {t("sidebar.versions")}
+                  <Icon name="layers" />
+                  {t("sidebar.versions")}
                 </button>
               )}
               {onViewMarkdown && (
@@ -1673,7 +1673,8 @@ export function Sidebar(props: Props) {
                     setMenu(null);
                   }}
                 >
-                  📝 {t("sidebar.viewMarkdown")}
+                  <Icon name="notes" />
+                  {t("sidebar.viewMarkdown")}
                 </button>
               )}
               {onViewApiDoc && (
@@ -1683,7 +1684,8 @@ export function Sidebar(props: Props) {
                     setMenu(null);
                   }}
                 >
-                  📄 {t("sidebar.viewApiDoc")}
+                  <Icon name="doc" />
+                  {t("sidebar.viewApiDoc")}
                 </button>
               )}
               <button
@@ -1692,7 +1694,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                📤 {t("sidebar.exportNode")}
+                <Icon name="export" />
+                {t("sidebar.exportNode")}
               </button>
               <button
                 onClick={() => {
@@ -1700,7 +1703,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                📋 {t("sidebar.copy")}
+                <Icon name="copy" />
+                {t("sidebar.copy")}
               </button>
               <div className="node-ctx-sep" />
               <button
@@ -1709,7 +1713,7 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                {menu.node.deprecated ? "✅ " : "🚫 "}
+                <Icon name={menu.node.deprecated ? "success" : "forbid"} />
                 {menu.node.deprecated
                   ? t("sidebar.unmarkDeprecated")
                   : t("sidebar.markDeprecated")}
@@ -1721,7 +1725,8 @@ export function Sidebar(props: Props) {
                   setMenu(null);
                 }}
               >
-                🗑 {t("sidebar.delete")}
+                <Icon name="delete" />
+                {t("sidebar.delete")}
               </button>
             </>
           )}
@@ -1736,7 +1741,8 @@ export function Sidebar(props: Props) {
               setBgMenu(null);
             }}
           >
-            🌐 {t("sidebar.newApi")}
+            <Icon name="api" />
+            {t("sidebar.newApi")}
           </button>
           <button
             onClick={() => {
@@ -1744,7 +1750,8 @@ export function Sidebar(props: Props) {
               setBgMenu(null);
             }}
           >
-            📁 {t("sidebar.newFolder")}
+            <Icon name="folderPlus" />
+            {t("sidebar.newFolder")}
           </button>
           {tree && (
             <>
@@ -1756,7 +1763,8 @@ export function Sidebar(props: Props) {
                   setBgMenu(null);
                 }}
               >
-                📊 {t("sidebar.stats")}
+                <Icon name="chart" />
+                {t("sidebar.stats")}
               </button>
             </>
           )}

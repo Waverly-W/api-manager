@@ -5,6 +5,7 @@ import { DescEditor } from "./DescEditor";
 import { ExamplesTab } from "./ExamplesTab";
 import { NetDoc } from "./NetDoc";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 // 代码生成页签懒加载（与 Editor 一致）
 const CodeTab = lazy(() => import("../common/CodeTab").then((m) => ({ default: m.CodeTab })));
@@ -154,7 +155,7 @@ export function NetEditor({
             onClick={onSaveVersion}
             title={currentVersion > 0 ? t("tab.currentVersion", { v: currentVersion }) : t("tab.noVersion")}
           >
-            💾 {t("tab.save")}
+            <Icon name="save" /> {t("tab.save")}
           </button>
         )}
       </div>

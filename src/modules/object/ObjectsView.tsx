@@ -28,6 +28,7 @@ import { generateCreateTable } from "../../utils/objectDdl";
 import MockPicker from "../api/common/MockPicker";
 import ObjectRefPicker from "./ObjectRefPicker";
 import { Modal } from "../layout/Modal";
+import { Icon } from "../../components/Icon";
 
 /** 对象名称（object_name）：字母开头，仅字母/数字/下划线 */
 const OBJECT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -228,15 +229,19 @@ export default function ObjectsView({
     if (store.objects.length === 0) {
       return (
         <div className="objects-blank objects-blank-empty">
-          <div className="objects-empty-icon">🗂️</div>
+          <div className="objects-empty-icon">
+            <Icon name="cube" />
+          </div>
           <div className="objects-empty-title">{t("objects.emptyTitle")}</div>
           <div className="objects-empty-sub">{t("objects.emptySub")}</div>
           <div className="objects-empty-actions">
             <button className="btn primary" onClick={onRequestNew}>
-              ＋ {t("objects.newObject")}
+              <Icon name="plus" />
+              {t("objects.newObject")}
             </button>
             <button className="btn" onClick={onRequestImport}>
-              📥 {t("objects.importObject")}
+              <Icon name="download" />
+              {t("objects.importObject")}
             </button>
           </div>
         </div>
@@ -397,27 +402,27 @@ export default function ObjectsView({
         </div>
 
         {/* Tab 栏：属性 / 对象描述 / 代码生成 */}
-        <div className="objects-tabs">
+        <div className="tabs objects-tabs">
           <button
-            className={`objects-tab${tab === "props" ? " active" : ""}`}
+            className={`tab objects-tab${tab === "props" ? " active" : ""}`}
             onClick={() => setTab("props")}
           >
             {t("objects.tabProps")}
           </button>
           <button
-            className={`objects-tab${tab === "desc" ? " active" : ""}`}
+            className={`tab objects-tab${tab === "desc" ? " active" : ""}`}
             onClick={() => setTab("desc")}
           >
             {t("objects.tabDesc")}
           </button>
           <button
-            className={`objects-tab${tab === "code" ? " active" : ""}`}
+            className={`tab objects-tab${tab === "code" ? " active" : ""}`}
             onClick={() => setTab("code")}
           >
             {t("objects.tabCode")}
           </button>
           <button
-            className={`objects-tab${tab === "ddl" ? " active" : ""}`}
+            className={`tab objects-tab${tab === "ddl" ? " active" : ""}`}
             onClick={() => setTab("ddl")}
           >
             {t("objects.tabDdl")}
@@ -435,11 +440,13 @@ export default function ObjectsView({
           <>
             <div className="objects-section-title">
               {t("objects.props")}
-              <button className="btn-sm objects-gen-mock" onClick={() => void genMockRow()}>
-                ⚡ {t("objects.genMockRow")}
+              <button className="btn btn-sm primary objects-gen-mock" onClick={() => void genMockRow()}>
+                <Icon name="lightning" />
+                {t("objects.genMockRow")}
               </button>
-              <button className="btn-sm objects-add-prop" onClick={addProp}>
-                ＋ {t("objects.addProp")}
+              <button className="btn btn-sm objects-add-prop" onClick={addProp}>
+                <Icon name="plus" />
+                {t("objects.addProp")}
               </button>
             </div>
             <div className="objects-props-wrap">
@@ -526,6 +533,7 @@ export default function ObjectsView({
                       <button
                         className="objects-ref-jump"
                         title={t("objects.refJump")}
+                        aria-label={t("objects.refJump")}
                         onClick={() => {
                           const target = store.objects.find((x) => x.hash === p.refHash);
                           if (target) onSelectObject(target.uuid);
@@ -555,15 +563,21 @@ export default function ObjectsView({
                       <button
                         className="objects-mock-pick"
                         title={t("objects.mockPick")}
+                        aria-label={t("objects.mockPick")}
                         onClick={() => setMockPickIndex(i)}
                       >
-                        ⚡
+                        <Icon name="lightning" />
                       </button>
                     </div>
                   </td>
                   <td>
-                    <button className="doc-op doc-op-del" onClick={() => removeProp(i)} title={t("common.delete")}>
-                      ×
+                    <button
+                      className="doc-op doc-op-del"
+                      onClick={() => removeProp(i)}
+                      title={t("common.delete")}
+                      aria-label={t("common.delete")}
+                    >
+                      <Icon name="close" />
                     </button>
                   </td>
                 </tr>
@@ -574,7 +588,8 @@ export default function ObjectsView({
             <div className="doc-empty">
               {t("objects.noProps")}
               <button className="btn-link" onClick={addProp}>
-                ＋ {t("objects.addProp")}
+                <Icon name="plus" />
+                {t("objects.addProp")}
               </button>
             </div>
           )}
@@ -592,7 +607,8 @@ export default function ObjectsView({
                 onChange={setCodeLang}
               />
               <button className="btn small" onClick={() => void copyCode()}>
-                {copied ? t("resp.copied") : "📋 " + t("common.copy")}
+                <Icon name={copied ? "check" : "copy"} />
+                {copied ? t("resp.copied") : t("common.copy")}
               </button>
               <span className="objects-codegen-tip">{t("objects.codegenTip")}</span>
             </div>
@@ -639,9 +655,13 @@ export default function ObjectsView({
         {tab === "ddl" && (
           <div className="objects-codegen">
             <div className="objects-codegen-head">
-              <span className="objects-ddl-title">🗄 {t("objects.tabDdl")}</span>
+              <span className="objects-ddl-title">
+                <Icon name="database" />
+                {t("objects.tabDdl")}
+              </span>
               <button className="btn small" onClick={() => void copyDdl()}>
-                {ddlCopied ? t("resp.copied") : "📋 " + t("common.copy")}
+                <Icon name={ddlCopied ? "check" : "copy"} />
+                {ddlCopied ? t("resp.copied") : t("common.copy")}
               </button>
               <span className="objects-codegen-tip">{t("objects.ddlTip")}</span>
             </div>
@@ -718,14 +738,16 @@ function ObjectsDescEditor({ value, onChange }: { value: string; onChange: (v: s
           className={`objects-desc-mode${mode === "edit" ? " active" : ""}`}
           onClick={() => setMode("edit")}
         >
-          ✏️ {t("editor.descEdit")}
+          <Icon name="edit" />
+          {t("editor.descEdit")}
         </button>
         <button
           className={`objects-desc-mode${mode === "preview" ? " active" : ""}`}
           disabled={busy}
           onClick={() => void toPreview()}
         >
-          👁 {t("editor.descPreview")}
+          <Icon name="preview" />
+          {t("editor.descPreview")}
         </button>
       </div>
       {mode === "edit" ? (

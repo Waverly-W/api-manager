@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { WsLogEntry } from "../../../types";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   /** 已连接 */
@@ -88,7 +89,7 @@ export function WsResponse({ connected, connecting, entries, onDisconnect, onSav
               </>
             ) : (
               <button type="button" className="btn small" onClick={() => setSaveOpen(true)}>
-                💾 {t("resp.saveExample")}
+                <Icon name="save" /> {t("resp.saveExample")}
               </button>
             )}
           </div>

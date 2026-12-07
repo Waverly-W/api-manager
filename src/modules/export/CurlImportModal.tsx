@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { Modal } from "../layout/Modal";
+import { Icon } from "../../components/Icon";
 
 /**
  * 从 Curl 请求串新建 http 接口的弹窗：
@@ -70,7 +71,7 @@ export function CurlImportModal({
         <span className="curl-label-row">
           <span>{t("modal.curlText")}</span>
           <button type="button" className="btn btn-mini curl-paste-btn" onClick={() => void pasteFromClipboard()}>
-            📋 {t("modal.curlPaste")}
+            <Icon name="paste" /> {t("modal.curlPaste")}
           </button>
         </span>
         <textarea

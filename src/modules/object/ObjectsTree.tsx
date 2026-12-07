@@ -7,6 +7,7 @@ import { ObjectVersionModal } from "./ObjectVersionModal";
 import GroupStatsModal from "../stat/GroupStatsModal";
 import GenDataModal from "./GenDataModal";
 import { openPath, GenDataResult } from "../../commands";
+import { Icon } from "../../components/Icon";
 
 interface Props {
   store: ObjectStore;
@@ -238,7 +239,7 @@ export default function ObjectsTree({
       <div key={g.id}>
         <div
           className={`node objects-group-row${g.deprecated ? " deprecated" : ""}${groupDrop?.id === g.id && groupDrop.pos === "inside" ? " drag-over" : ""}`}
-          style={{ paddingLeft: 6 + depth * 14 }}
+          style={{ paddingLeft: 8 + depth * 14 }}
           draggable
           onClick={() =>
             setOpenGroups((prev) => {
@@ -303,8 +304,12 @@ export default function ObjectsTree({
           {groupDrop?.id === g.id && (groupDrop.pos === "top" || groupDrop.pos === "bottom") && (
             <div className={`drop-indicator ${groupDrop.pos}`} />
           )}
-          <span className={`caret${isOpen ? " open" : ""}`}>▶</span>
-          <span className="node-icon">📁</span>
+          <span className={`caret${isOpen ? " open" : ""}`}>
+            <Icon name="caretRight" />
+          </span>
+          <span className="node-icon">
+            <Icon name="folder" />
+          </span>
           {inlineEdit?.kind === "group" && inlineEdit.id === g.id ? (
             <input
               className="objects-inline-input"
@@ -333,32 +338,35 @@ export default function ObjectsTree({
             <button
               className="icon-btn"
               title={t("objects.newObjectInGroup")}
+              aria-label={t("objects.newObjectInGroup")}
               onClick={(e) => {
                 e.stopPropagation();
                 openNewObject(g.id);
               }}
             >
-              ＋
+              <Icon name="plus" />
             </button>
             <button
               className="icon-btn"
               title={t("objects.renameGroup")}
+              aria-label={t("objects.renameGroup")}
               onClick={(e) => {
                 e.stopPropagation();
                 setInlineEdit({ kind: "group", id: g.id, value: g.name });
               }}
             >
-              ✎
+              <Icon name="edit" />
             </button>
             <button
-              className="icon-btn"
+              className="icon-btn danger"
               title={t("objects.deleteGroup")}
+              aria-label={t("objects.deleteGroup")}
               onClick={(e) => {
                 e.stopPropagation();
                 deleteGroup(g.id);
               }}
             >
-              🗑
+              <Icon name="delete" />
             </button>
           </span>
         </div>
@@ -386,7 +394,7 @@ export default function ObjectsTree({
                 }}
                 onDragStart={() => setDragUuid(o.uuid)}
                 onDragEnd={() => setDragUuid(null)}
-                  dragObj={dragObj}
+                dragObj={dragObj}
                 onSortDrop={sortObject}
               />
             ))}
@@ -394,13 +402,14 @@ export default function ObjectsTree({
             {/* 分组末尾：新建子分组 */}
             <div
               className="node objects-new-subgroup"
-              style={{ paddingLeft: 6 + (depth + 1) * 14, color: "var(--text-faint)", fontSize: 12 }}
+              style={{ paddingLeft: 8 + (depth + 1) * 14 }}
               onClick={(e) => {
                 e.stopPropagation();
                 openNewGroup(g.id);
               }}
             >
-              ＋ {t("objects.newGroup")}
+              <Icon name="plus" />
+              {t("objects.newGroup")}
             </div>
           </>
         )}
@@ -719,7 +728,9 @@ export default function ObjectsTree({
     <div className="history-list-side">
       <div className="history-side-toolbar">
         <div className="search-box objects-search-box">
-          <span className="objects-search-icon">🔍</span>
+          <span className="icon objects-search-icon">
+            <Icon name="search" />
+          </span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -734,13 +745,7 @@ export default function ObjectsTree({
           title={allGroupsCollapsed ? t("objects.expandAll") : t("objects.collapseAll")}
           aria-label={allGroupsCollapsed ? t("objects.expandAll") : t("objects.collapseAll")}
         >
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-            {allGroupsCollapsed ? (
-              <path d="M12 5.83 15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z" />
-            ) : (
-              <path d="M7.41 18.59 8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z" />
-            )}
-          </svg>
+          <Icon name={allGroupsCollapsed ? "expandAll" : "collapseAll"} size={14} />
         </button>
       </div>
       <div
@@ -838,11 +843,12 @@ export default function ObjectsTree({
         {!kw && (
           <>
             <div
-              className="node"
-              style={{ padding: "5px 6px 5px 6px", color: "var(--text-faint)", fontSize: 12 }}
+              className="node objects-new-subgroup"
+              style={{ paddingLeft: 8 }}
               onClick={() => openNewGroup()}
             >
-              ＋ {t("objects.newGroup")}
+              <Icon name="plus" />
+              {t("objects.newGroup")}
             </div>
           </>
         )}
@@ -858,7 +864,8 @@ export default function ObjectsTree({
               if (o) setVersionModal(o);
             }}
           >
-            📑 {t("version.title")}
+            <Icon name="layers" />
+            {t("version.title")}
           </button>
           <button
             onClick={() => {
@@ -867,7 +874,8 @@ export default function ObjectsTree({
               if (o) setInlineEdit({ kind: "objname", uuid: o.uuid, value: o.name });
             }}
           >
-            ✎ {t("objects.renameObject")}
+            <Icon name="edit" />
+            {t("objects.renameObject")}
           </button>
           <button
             onClick={() => {
@@ -876,7 +884,8 @@ export default function ObjectsTree({
               if (o) duplicateObject(o);
             }}
           >
-            📋 {t("objects.copy")}
+            <Icon name="copy" />
+            {t("objects.copy")}
           </button>
           <button
             onClick={() => {
@@ -885,7 +894,8 @@ export default function ObjectsTree({
               if (o) setGenDataObj(o);
             }}
           >
-            ⚙ {t("objects.genData")}
+            <Icon name="magic" />
+            {t("objects.genData")}
           </button>
           <button
             onClick={() => {
@@ -893,10 +903,16 @@ export default function ObjectsTree({
               toggleDeprecated("object", objMenu.uuid);
             }}
           >
-            🚫 {store.objects.find((x) => x.uuid === objMenu.uuid)?.deprecated
+            {store.objects.find((x) => x.uuid === objMenu.uuid)?.deprecated ? (
+              <Icon name="success" />
+            ) : (
+              <Icon name="forbid" />
+            )}
+            {store.objects.find((x) => x.uuid === objMenu.uuid)?.deprecated
               ? t("objects.undeprecate")
               : t("objects.deprecate")}
           </button>
+          <div className="node-ctx-sep" />
           <button
             className="danger"
             onClick={() => {
@@ -905,7 +921,8 @@ export default function ObjectsTree({
               if (o) deleteObject(o);
             }}
           >
-            🗑 {t("objects.deleteObject")}
+            <Icon name="delete" />
+            {t("objects.deleteObject")}
           </button>
         </div>
       )}
@@ -919,7 +936,8 @@ export default function ObjectsTree({
               duplicateGroup(groupMenu.id);
             }}
           >
-            📋 {t("objects.copyGroup")}
+            <Icon name="copy" />
+            {t("objects.copyGroup")}
           </button>
           <button
             onClick={() => {
@@ -928,7 +946,8 @@ export default function ObjectsTree({
               if (g) setGroupStats({ id: g.id, name: g.name });
             }}
           >
-            📊 {t("objects.groupStats")}
+            <Icon name="chart" />
+            {t("objects.groupStats")}
           </button>
           <button
             onClick={() => {
@@ -936,10 +955,16 @@ export default function ObjectsTree({
               toggleDeprecated("group", groupMenu.id);
             }}
           >
-            🚫 {store.groups.find((g) => g.id === groupMenu.id)?.deprecated
+            {store.groups.find((g) => g.id === groupMenu.id)?.deprecated ? (
+              <Icon name="success" />
+            ) : (
+              <Icon name="forbid" />
+            )}
+            {store.groups.find((g) => g.id === groupMenu.id)?.deprecated
               ? t("objects.undeprecate")
               : t("objects.deprecate")}
           </button>
+          <div className="node-ctx-sep" />
           <button
             className="danger"
             onClick={() => {
@@ -948,7 +973,8 @@ export default function ObjectsTree({
               if (g) deleteGroup(g.id);
             }}
           >
-            🗑 {t("objects.deleteGroup")}
+            <Icon name="delete" />
+            {t("objects.deleteGroup")}
           </button>
         </div>
       )}
@@ -962,7 +988,8 @@ export default function ObjectsTree({
               openNewGroup();
             }}
           >
-            📁 {t("objects.newGroup")}
+            <Icon name="folderPlus" />
+            {t("objects.newGroup")}
           </button>
           <button
             onClick={() => {
@@ -970,7 +997,8 @@ export default function ObjectsTree({
               openNewObject("");
             }}
           >
-            ▦ {t("objects.newObject")}
+            <Icon name="table" />
+            {t("objects.newObject")}
           </button>
           <button
             onClick={() => {
@@ -978,7 +1006,8 @@ export default function ObjectsTree({
               setGroupStats({ id: "", name: t("objects.statAll") });
             }}
           >
-            📊 {t("objects.statAll")}
+            <Icon name="chart" />
+            {t("objects.statAll")}
           </button>
         </div>
       )}
@@ -1023,11 +1052,17 @@ export default function ObjectsTree({
             setGenDone(null);
           }}
         >
-          <div className="gen-done-title">✅ {t("objects.genDataDone")}</div>
+          <div className="gen-done-title">
+            <Icon name="success" />
+            {t("objects.genDataDone")}
+          </div>
           <div className="gen-done-file">
             {genDone.file}（{genDone.count} 条，{t("objects.genDataElapsed", { s: (genDone.elapsed_ms / 1000).toFixed(1) })}）
           </div>
-          <div className="gen-done-open">📂 {t("objects.genDataOpenDir")}</div>
+          <div className="gen-done-open">
+            <Icon name="folderOpen" />
+            {t("objects.genDataOpenDir")}
+          </div>
         </div>
       )}
 
@@ -1184,7 +1219,7 @@ function ObjectRow({
   return (
     <div
       className={`node objects-object-row${selected ? " selected" : ""}${deprecated ? " deprecated" : ""}`}
-      style={{ paddingLeft: 6 + depth * 14 }}
+      style={{ paddingLeft: 8 + depth * 14 }}
       onClick={onSelect}
       onDoubleClick={(e) => {
         e.stopPropagation();
@@ -1226,7 +1261,9 @@ function ObjectRow({
       }}
     >
       {sortable && dropPos && <div className={`drop-indicator ${dropPos}`} />}
-      <span className="node-icon objects-object-icon">▦</span>
+      <span className="node-icon objects-object-icon">
+        <Icon name="table" />
+      </span>
       {editActive ? (
         <input
           className="objects-inline-input"

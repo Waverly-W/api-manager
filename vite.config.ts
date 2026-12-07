@@ -33,6 +33,9 @@ export default defineConfig({
           // Vditor（接口描述页签的 Markdown 编辑器）体积较大且只在打开描述页签时使用，
           // 单独成块以便按需加载
           if (id.includes("node_modules/vditor")) return "vditor";
+          // IconPark 图标（按需深路径引入）单独成块：增删图标不影响 react-vendor 的长期缓存。
+          // 需放在 react 判断之前（包名 @icon-park/react 含 "react"）
+          if (id.includes("@icon-park")) return "icons";
           if (id.includes("@tauri-apps")) return "tauri-vendor";
           if (id.includes("react") || id.includes("scheduler")) return "react-vendor";
           return "vendor";

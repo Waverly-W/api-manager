@@ -1,11 +1,12 @@
 import { ExportFormat, ImportFormat } from "../../types";
+import type { IconName } from "../../components/Icon";
 
-/** 外观：主题模式选项 */
+/** 外观：主题模式选项（icon 为选项前的图标） */
 export const MODES = [
-  { value: "dark", labelKey: "settings.mode.dark" },
-  { value: "light", labelKey: "settings.mode.light" },
-  { value: "system", labelKey: "settings.mode.system" },
-] as const;
+  { value: "dark", labelKey: "settings.mode.dark", icon: "moon" },
+  { value: "light", labelKey: "settings.mode.light", icon: "sun" },
+  { value: "system", labelKey: "settings.mode.system", icon: "computer" },
+] as const satisfies readonly { value: string; labelKey: string; icon: IconName }[];
 
 /** 关于页：项目地址 / 反馈地址 / 构建脚本（justfile） */
 export const PROJECT_URL = "https://github.com/freewu/api-manager";
@@ -72,18 +73,18 @@ export const EXPORT_FORMATS: { value: ExportFormat; labelKey: string }[] = [
   { value: "rap2-project", labelKey: "export.rap2-project" },
 ];
 
-/** 左侧导航（目录）项：点击滚动到对应分区 */
+/** 左侧导航（目录）项：点击滚动到对应分区；icon 为 Icon 组件的语义名 */
 export const NAV = [
-  { id: "workspace", icon: "📁", titleKey: "settings.nav.workspace", descKey: "settings.nav.workspaceDesc" },
-  { id: "language", icon: "🌐", titleKey: "settings.nav.language", descKey: "settings.nav.languageDesc" },
-  { id: "appearance", icon: "🎨", titleKey: "settings.nav.appearance", descKey: "settings.nav.appearanceDesc" },
-  { id: "version", icon: "📦", titleKey: "settings.nav.version", descKey: "settings.nav.versionDesc" },
-  { id: "mock", icon: "🛡️", titleKey: "settings.nav.mock", descKey: "settings.nav.mockDesc" },
-  { id: "codegen", icon: "💻", titleKey: "settings.nav.codegen", descKey: "settings.nav.codegenDesc" },
-  { id: "export", icon: "📤", titleKey: "settings.nav.export", descKey: "settings.nav.exportDesc" },
-  { id: "import", icon: "📥", titleKey: "settings.nav.import", descKey: "settings.nav.importDesc" },
-  { id: "headers", icon: "🧾", titleKey: "settings.nav.headers", descKey: "settings.nav.headersDesc" },
-  { id: "shortcuts", icon: "⌨️", titleKey: "settings.nav.shortcuts", descKey: "settings.nav.shortcutsDesc" },
-  { id: "sync", icon: "🔄", titleKey: "settings.nav.sync", descKey: "settings.nav.syncDesc" },
-  { id: "about", icon: "ℹ️", titleKey: "settings.nav.about", descKey: "settings.nav.aboutDesc" },
-] as const;
+  { id: "workspace", icon: "folder", titleKey: "settings.nav.workspace", descKey: "settings.nav.workspaceDesc" },
+  { id: "language", icon: "translate", titleKey: "settings.nav.language", descKey: "settings.nav.languageDesc" },
+  { id: "appearance", icon: "palette", titleKey: "settings.nav.appearance", descKey: "settings.nav.appearanceDesc" },
+  { id: "version", icon: "layers", titleKey: "settings.nav.version", descKey: "settings.nav.versionDesc" },
+  { id: "mock", icon: "shield", titleKey: "settings.nav.mock", descKey: "settings.nav.mockDesc" },
+  { id: "codegen", icon: "code", titleKey: "settings.nav.codegen", descKey: "settings.nav.codegenDesc" },
+  { id: "export", icon: "export", titleKey: "settings.nav.export", descKey: "settings.nav.exportDesc" },
+  { id: "import", icon: "download", titleKey: "settings.nav.import", descKey: "settings.nav.importDesc" },
+  { id: "headers", icon: "list", titleKey: "settings.nav.headers", descKey: "settings.nav.headersDesc" },
+  { id: "shortcuts", icon: "keyboard", titleKey: "settings.nav.shortcuts", descKey: "settings.nav.shortcutsDesc" },
+  { id: "sync", icon: "refresh", titleKey: "settings.nav.sync", descKey: "settings.nav.syncDesc" },
+  { id: "about", icon: "info", titleKey: "settings.nav.about", descKey: "settings.nav.aboutDesc" },
+] as const satisfies readonly { id: string; icon: IconName; titleKey: string; descKey: string }[];

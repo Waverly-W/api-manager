@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal } from "../layout/Modal";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 
 interface Props {
   name: string;
@@ -26,12 +27,21 @@ export function ApiDocModal({ name, text, onClose }: Props) {
   return (
     <Modal
       title={`${t("apidoc.title")} · ${name}`}
+      icon="doc"
       onClose={onClose}
       className="apidoc-modal"
       footer={
         <>
           <button className="btn" onClick={() => void copy()}>
-            {copied ? "✅ " + t("apidoc.copied") : "📋 " + t("apidoc.copy")}
+            {copied ? (
+              <>
+                <Icon name="check" /> {t("apidoc.copied")}
+              </>
+            ) : (
+              <>
+                <Icon name="copy" /> {t("apidoc.copy")}
+              </>
+            )}
           </button>
           <button className="btn primary" onClick={onClose}>
             {t("apidoc.close")}

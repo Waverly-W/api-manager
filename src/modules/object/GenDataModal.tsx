@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Modal } from "../layout/Modal";
+import { Icon } from "../../components/Icon";
 import { ObjectDef, ObjectProp } from "../../types";
 import { genData, GenDataResult, listCustomMocks } from "../../commands";
 import { genRows, rowsToCsv, rowsToJson, rowsToSql } from "../../utils/mockData";
@@ -145,7 +146,8 @@ export default function GenDataModal({
 
   return (
     <Modal
-      title={`⚙ ${t("objects.genDataTitle")} · ${obj.name}`}
+      title={`${t("objects.genDataTitle")} · ${obj.name}`}
+      icon="magic"
       onClose={busy ? () => {} : onClose}
       className="gen-modal"
       footer={
@@ -154,7 +156,8 @@ export default function GenDataModal({
             {t("common.cancel")}
           </button>
           <button className="btn primary" onClick={() => void generate()} disabled={busy}>
-            {busy ? "⏳ " + t("objects.genDataGenerating") : "⚙ " + t("objects.genDataGenerate")}
+            {busy ? <Icon name="loading" spin /> : <Icon name="magic" />}
+            {busy ? t("objects.genDataGenerating") : t("objects.genDataGenerate")}
           </button>
         </>
       }
@@ -228,7 +231,9 @@ export default function GenDataModal({
                     />
                   </td>
                   <td className="gen-col-drag" title={t("objects.genDataDrag")}>
-                    <span className="gen-drag-handle">⠿</span>
+                    <span className="gen-drag-handle">
+                      <Icon name="drag" />
+                    </span>
                   </td>
                   <td>{r.prop.key}</td>
                   <td>
@@ -245,9 +250,10 @@ export default function GenDataModal({
                       <button
                         className="gen-mock-pick"
                         title={t("objects.mockPickTitle")}
+                        aria-label={t("objects.mockPickTitle")}
                         onClick={() => setMockIndex(i)}
                       >
-                        ⚡
+                        <Icon name="lightning" />
                       </button>
                     </div>
                   </td>
@@ -316,7 +322,8 @@ export default function GenDataModal({
               <div className="gen-dir">
                 <input className="gen-input" value={dir} readOnly placeholder={t("objects.genDataChooseDir")} />
                 <button className="btn small" onClick={() => void chooseDir()}>
-                  📂 {t("objects.genDataChooseDir")}
+                  <Icon name="folderOpen" />
+                  {t("objects.genDataChooseDir")}
                 </button>
               </div>
             </div>

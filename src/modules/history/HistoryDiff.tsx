@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { HistoryDetail as HistoryDetailType } from "../../commands";
 import { useEffect } from "react";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 
 /**
  * 调用结果比对：同一接口（uuid 一致）的两条历史记录逐行 Diff。
@@ -237,7 +238,9 @@ export function HistoryDiff({
   if (!pair) {
     return (
       <div className="history-diff-empty">
-        <div>⇄ {t("history.diffEmpty")}</div>
+        <div>
+          <Icon name="diff" /> {t("history.diffEmpty")}
+        </div>
         <button className="btn small" onClick={onBack}>
           {t("history.diffBack")}
         </button>
@@ -250,7 +253,8 @@ export function HistoryDiff({
     <div className="history-diff">
       <div className="history-diff-toolbar">
         <span className="history-diff-title">
-          ⇄ {t("history.diffTitle")}
+          <Icon name="diff" />
+          {t("history.diffTitle")}
           {apiName && <span className="history-diff-api">{apiName}</span>}
           {a.apiUuid && a.apiUuid === b.apiUuid && (
             <span className="history-diff-uuid" title={a.apiUuid}>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../../components/Icon";
 
 /**
  * 带格式 logo 的自定义下拉（div 实现，替代原生 select）。
@@ -113,7 +114,7 @@ export function FormatSelect<T extends string>({
       >
         <FormatIcon value={cur.value} />
         <span className="format-label">{cur.label}</span>
-        <span className="format-caret">▾</span>
+        <Icon name="chevronDown" className="format-caret" />
       </div>
       {open && (
         <>

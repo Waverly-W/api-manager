@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiFile, emptyMq, mqKindLabel } from "../../../types";
 import { CopyBtn } from "./CopyBtn";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   api: ApiFile;
@@ -63,7 +64,15 @@ export function MqDoc({ api }: Props) {
         <span className="section-title">{t("mq.docTitle")}</span>
         <span className="help">{t("mq.docHint")}</span>
         <button type="button" className="btn small" onClick={() => void copyMarkdown()}>
-          {copied ? `✔ ${t("net.docCopied")}` : `📋 ${t("net.docCopy")}`}
+          {copied ? (
+            <>
+              <Icon name="check" /> {t("net.docCopied")}
+            </>
+          ) : (
+            <>
+              <Icon name="copy" /> {t("net.docCopy")}
+            </>
+          )}
         </button>
       </div>
 

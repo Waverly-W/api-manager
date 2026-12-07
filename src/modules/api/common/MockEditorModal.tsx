@@ -3,6 +3,7 @@ import { Modal } from "../../layout/Modal";
 import type { CustomMock } from "../../../types";
 import { BUILTIN_MOCK_NAMES, runCustomMockCode } from "../../../utils/mockData";
 import JsCodeEditor from "./JsCodeEditor";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   /** 编辑对象（null = 新建） */
@@ -101,6 +102,7 @@ export default function MockEditorModal({ initial, existingNames, onSave, onClos
   return (
     <Modal
       title={initial ? `${t("mockEditor.editTitle")} @${initial.name}` : t("mockEditor.newTitle")}
+      icon="code"
       onClose={busy ? () => {} : onClose}
       className="mock-editor-modal"
       noContextMenu
@@ -110,7 +112,8 @@ export default function MockEditorModal({ initial, existingNames, onSave, onClos
             {t("common.cancel")}
           </button>
           <button className="btn primary" onClick={() => void save()} disabled={busy}>
-            {busy ? "⏳ " + t("common.saving") : t("common.save")}
+            {busy && <Icon name="loading" spin />}
+            {busy ? t("common.saving") : t("common.save")}
           </button>
         </>
       }
@@ -153,10 +156,10 @@ export default function MockEditorModal({ initial, existingNames, onSave, onClos
                 title={t("mockEditor.templateTip")}
                 onClick={() => setCode(CUSTOM_MOCK_TEMPLATE)}
               >
-                📋 {t("mockEditor.template")}
+                <Icon name="paste" /> {t("mockEditor.template")}
               </button>
-              <button type="button" className="btn small primary" onClick={handleTest}>
-                ▶ {t("mockEditor.testRun")}
+              <button type="button" className="btn small" onClick={handleTest}>
+                <Icon name="play" /> {t("mockEditor.testRun")}
               </button>
             </div>
           </div>
@@ -173,9 +176,17 @@ export default function MockEditorModal({ initial, existingNames, onSave, onClos
         {test && (
           <div className={`mock-editor-test ${test.ok ? "ok" : "fail"}`}>
             <div className="mock-editor-test-head">
-              <span>{test.ok ? "✅ " + t("mockEditor.testPass") : "❌ " + t("mockEditor.testFail")}</span>
-              <button type="button" className="btn small" onClick={() => setTest(null)}>
-                ✕
+              <span>
+                <Icon name={test.ok ? "success" : "error"} /> {test.ok ? t("mockEditor.testPass") : t("mockEditor.testFail")}
+              </span>
+              <button
+                type="button"
+                className="btn small icon-only"
+                title={t("common.close")}
+                aria-label={t("common.close")}
+                onClick={() => setTest(null)}
+              >
+                <Icon name="close" />
               </button>
             </div>
             <pre className="mock-editor-test-out">{test.text}</pre>

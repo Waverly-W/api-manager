@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../../components/Icon";
 
 /**
  * 带语言 logo 图片的自定义下拉（div 实现，替代原生 select）。
@@ -103,7 +104,7 @@ export function LangSelect<T extends string>({
       >
         <LangIcon value={cur.value} />
         <span className="codegen-lang-label">{cur.label}</span>
-        <span className="codegen-lang-caret">▾</span>
+        <Icon name="chevronDown" className="codegen-lang-caret" />
       </div>
       {open && (
         <>

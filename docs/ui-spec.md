@@ -84,7 +84,7 @@
 | `var(--mono)` | `var(--font-mono)` |
 | `var(--danger)` / `var(--fg)` / `var(--text-secondary)` / `var(--bg-card)` / `var(--font-base)` | `var(--err)` / `var(--text)` / `var(--text-dim)` / `var(--bg-panel)` / `var(--font-ui)` |
 
-例外：品牌色（第三方 Logo、语言图标）、彩蛋动画、Diff 色板可保留原色值，但需注释说明。
+例外：品牌色（第三方 Logo、语言图标、徽章）、彩蛋（含 `easteregg.ts` 的 🐸 文字）、Diff 色板可保留原色值，但需注释说明。
 
 ---
 
@@ -228,6 +228,8 @@
 6. **选择器保持扁平**：两到三层类选择器为宜，不用通配后代（`.x *`）与 `:has()` 做大范围匹配。
 7. **图标按需打包**：`Icon.tsx` 逐个深路径引入 `@icon-park/react/es/icons/Xxx`，禁止 `import { Xxx } from "@icon-park/react"`（入口包含 2600+ 图标，开发期预构建与类型检查都会变慢）。
 8. **内联样式**只用于动态值（宽度、位置、颜色变量），静态外观写进 CSS。
+9. **非首屏视图按需加载**：弹窗、对象管理、请求历史、生成记录等用 `React.lazy` 分包；懒加载组件必须包在**就近的** `<Suspense fallback={null}>` 里，避免触发 `App` 顶层的整页 fallback。
+10. **分包缓存**：`vite.config.ts` 的 `manualChunks` 把 IconPark 单独打成 `icons` 块，增删图标不影响 `react-vendor` 的缓存。
 
 ---
 

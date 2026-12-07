@@ -16,6 +16,7 @@ import {
   VersionInfo,
 } from "../../types";
 import { Modal } from "./Modal";
+import { Icon } from "../../components/Icon";
 import iconHttp from "../../assets/icon-http.png";
 import iconWs from "../../assets/icon-websocket.png";
 import iconSocketIo from "../../assets/icon-socketio.png";
@@ -197,14 +198,16 @@ export function AppModals({
       {notify && (
         <div className="notify-pop" role="alert">
           <div className="notify-pop-head">
-            <span className="notify-pop-title">⚠️ {notify.title}</span>
+            <span className="notify-pop-title">
+              <Icon name="warning" /> {notify.title}
+            </span>
             <button
               className="notify-pop-close"
               onClick={onCloseNotify}
               title={t("common.close")}
               aria-label={t("common.close")}
             >
-              ✕
+              <Icon name="close" />
             </button>
           </div>
           <pre className="notify-pop-body">{notify.body}</pre>
@@ -213,8 +216,14 @@ export function AppModals({
 
       {emptyMenu && (
         <div className="node-ctx-menu" style={{ left: emptyMenu.x, top: emptyMenu.y }}>
-          <button onClick={() => onEmptyMenuAction("newApi")}>🌐 {t("sidebar.newApi")}</button>
-          <button onClick={() => onEmptyMenuAction("newFolder")}>📁 {t("sidebar.newFolder")}</button>
+          <button onClick={() => onEmptyMenuAction("newApi")}>
+            <Icon name="api" />
+            {t("sidebar.newApi")}
+          </button>
+          <button onClick={() => onEmptyMenuAction("newFolder")}>
+            <Icon name="folderPlus" />
+            {t("sidebar.newFolder")}
+          </button>
         </div>
       )}
 
@@ -231,7 +240,8 @@ export function AppModals({
 
       {showUpdateModal && updateInfo && (
         <Modal
-          title={`🎉 ${t("update.title")}`}
+          icon="fireworks"
+          title={t("update.title")}
           onClose={onCloseUpdate}
           footer={
             <>
@@ -305,6 +315,7 @@ export function AppModals({
 
       {modal?.type === "newApi" && (
         <Modal
+          icon="api"
           title={t("modal.newApi")}
           className="modal-newapi"
           onClose={onCloseModal}
@@ -398,6 +409,7 @@ export function AppModals({
 
       {modal?.type === "newFolder" && (
         <Modal
+          icon="folderPlus"
           title={t("modal.newFolder")}
           onClose={onCloseModal}
           footer={
@@ -426,6 +438,7 @@ export function AppModals({
 
       {modal?.type === "rename" && modal.target && (
         <Modal
+          icon="edit"
           title={t("common.rename")}
           onClose={onCloseModal}
           footer={
@@ -463,6 +476,7 @@ export function AppModals({
 
       {modal?.type === "delete" && modal.target && (
         <Modal
+          icon="delete"
           title={t("modal.confirmDelete")}
           onClose={onCloseModal}
           footer={
@@ -514,7 +528,7 @@ export function AppModals({
                   <img className="demo-type-icon" src={k.icon} alt="" />
                 ) : (
                   <span className="demo-type-icon demo-type-icon-obj" aria-hidden="true">
-                    🗂
+                    <Icon name="cube" />
                   </span>
                 )}
                 <span className="demo-type-name">{k.label}</span>
@@ -528,6 +542,7 @@ export function AppModals({
       )}
       {modal?.type === "info" && modal.target && (
         <Modal
+          icon="editInfo"
           title={`${t("modal.groupInfo")} - ${modal.target.name}`}
           onClose={onCloseModal}
           footer={

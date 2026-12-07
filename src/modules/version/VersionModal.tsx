@@ -127,7 +127,8 @@ export function VersionModal({ api, versions, onRestored, onClose }: Props) {
 
   return (
     <Modal
-      title={`📑 ${t("version.title")} - ${api.name}`}
+      title={`${t("version.title")} - ${api.name}`}
+      icon="layers"
       onClose={onClose}
       className="modal-version"
       footer={
@@ -142,8 +143,7 @@ export function VersionModal({ api, versions, onRestored, onClose }: Props) {
             {t("version.history", { count: versions.length })}
             {sel && (
               <button
-                className="btn btn-sm"
-                style={{ marginLeft: 8 }}
+                className="btn btn-sm version-restore-btn"
                 disabled={restoring}
                 onClick={handleRestore}
               >
@@ -182,7 +182,7 @@ export function VersionModal({ api, versions, onRestored, onClose }: Props) {
               <span className="diff-legend-add">＋ {t("version.current")}</span>
               <span className="diff-legend-del">− v{sel?.version ?? "?"}</span>
             </span>
-            <span style={{ fontSize: 11, color: "var(--text-faint)" }}>{t("version.compare")}</span>
+            <span className="diff-head-hint">{t("version.compare")}</span>
           </div>
           <div className="diff-body">
             {loading && <div className="diff-hint">{t("version.loading")}</div>}

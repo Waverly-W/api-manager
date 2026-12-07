@@ -149,7 +149,7 @@ export default function MockPicker({ onPick, onClose }: MockPickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catsKey]);
   return (
-    <Modal title={t("objects.mockPickTitle")} onClose={onClose} className="modal-mock" maskClassName="objects-import-mask">
+    <Modal title={t("objects.mockPickTitle")} icon="magic" onClose={onClose} className="modal-mock" maskClassName="objects-import-mask">
       <div className="mock-picker-layout">
         <div className="mock-picker-cats">
           {cats.map((c) => (

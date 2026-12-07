@@ -1,5 +1,6 @@
 import { openExternal } from "../../commands";
 import { useT } from "../../i18n";
+import { Icon, type IconName } from "../../components/Icon";
 import logoUrl from "../../assets/logo.png";
 import { ISSUE_URL, JUSTFILE_URL, PROJECT_URL } from "./constants";
 import { DEP_GROUPS } from "./deps";
@@ -12,7 +13,7 @@ interface Props {
 }
 
 /** 关于页里的外链行 */
-function LinkRow({ icon, title, desc, url }: { icon: string; title: string; desc: string; url: string }) {
+function LinkRow({ icon, title, desc, url }: { icon: IconName; title: string; desc: string; url: string }) {
   return (
     <button
       type="button"
@@ -21,12 +22,16 @@ function LinkRow({ icon, title, desc, url }: { icon: string; title: string; desc
         void openExternal(url);
       }}
     >
-      <span className="about-link-icon">{icon}</span>
+      <span className="about-link-icon">
+        <Icon name={icon} />
+      </span>
       <span className="about-link-body">
         <span className="about-link-title">{title}</span>
         <span className="about-link-desc">{desc}</span>
       </span>
-      <span className="about-link-arrow">↗</span>
+      <span className="about-link-arrow">
+        <Icon name="external" />
+      </span>
     </button>
   );
 }
@@ -37,7 +42,7 @@ function StackBadgeItem({ badge }: { badge: StackBadge }) {
     <button
       type="button"
       className="about-dep about-dep--badge"
-      title={`${badge.label} ${badge.version} ↗`}
+      title={`${badge.label} ${badge.version}`}
       onClick={() => {
         void openExternal(badge.url);
       }}
@@ -55,7 +60,7 @@ export function AboutTab({ appVersion }: Props) {
     <SettingsSection id="about" titleKey="settings.nav.about">
       <div className="about-app">
         <div className="about-logo">
-          <img src={logoUrl} alt="API Manager" style={{ width: 34, height: 34, objectFit: "contain" }} />
+          <img className="about-logo-img" src={logoUrl} alt="API Manager" />
         </div>
         <div className="about-app-info">
           <div className="about-app-name">API Manager</div>
@@ -64,9 +69,9 @@ export function AboutTab({ appVersion }: Props) {
         </div>
       </div>
       <div className="about-links">
-        <LinkRow icon="📦" title={t("settings.projectUrl")} desc={PROJECT_URL} url={PROJECT_URL} />
-        <LinkRow icon="🐛" title={t("settings.issueUrl")} desc={t("settings.issueUrlDesc")} url={ISSUE_URL} />
-        <LinkRow icon="🛠️" title={t("settings.justfileTitle")} desc={t("settings.justfileDesc")} url={JUSTFILE_URL} />
+        <LinkRow icon="github" title={t("settings.projectUrl")} desc={PROJECT_URL} url={PROJECT_URL} />
+        <LinkRow icon="bug" title={t("settings.issueUrl")} desc={t("settings.issueUrlDesc")} url={ISSUE_URL} />
+        <LinkRow icon="tool" title={t("settings.justfileTitle")} desc={t("settings.justfileDesc")} url={JUSTFILE_URL} />
       </div>
       <div className="about-deps">
         <div className="about-deps-head">

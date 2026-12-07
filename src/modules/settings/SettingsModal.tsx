@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppSettings } from "../../types";
 import { useT } from "../../i18n";
 import { Modal } from "../layout/Modal";
+import { Icon } from "../../components/Icon";
 import MockEditorModal from "../api/common/MockEditorModal";
 import { AboutTab } from "./AboutTab";
 import { AppearanceTab } from "./AppearanceTab";
@@ -74,7 +75,11 @@ export function SettingsModal({ settings, appVersion, vcs, workspaceName, onSave
       onClose={onClose}
       className="modal-settings"
       noContextMenu
-      footer={<span className="settings-auto-hint">⚡ {t("settings.autoHint")}</span>}
+      footer={
+        <span className="settings-auto-hint">
+          <Icon name="lightning" /> {t("settings.autoHint")}
+        </span>
+      }
     >
       <div className="settings-layout">
         <div className="settings-nav">
@@ -84,7 +89,9 @@ export function SettingsModal({ settings, appVersion, vcs, workspaceName, onSave
               className={`settings-nav-item ${active === n.id ? "active" : ""}`}
               onClick={() => scrollTo(n.id)}
             >
-              <span className="settings-nav-icon">{n.icon}</span>
+              <span className="settings-nav-icon">
+                <Icon name={n.icon} />
+              </span>
               <span className="settings-nav-text">
                 <span className="settings-nav-title">{t(n.titleKey)}</span>
                 <span className="settings-nav-desc">{t(n.descKey)}</span>

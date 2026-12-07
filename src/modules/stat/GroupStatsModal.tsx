@@ -21,7 +21,7 @@ export default function GroupStatsModal({ groupName, groups, objects, isDeprecat
   const depObjects = objects.filter((o) => (isDeprecated ? isDeprecated(o) : o.deprecated)).length;
   const empty = groups.length === 0 && objects.length === 0;
   return (
-    <Modal title={`📊 ${groupName}`} onClose={onClose} className="modal-grpstats" maskClassName="objects-import-mask">
+    <Modal title={groupName} icon="chart" onClose={onClose} className="modal-grpstats" maskClassName="objects-import-mask">
       <div className="grpstats-head">
         <div className="grpstats-num">
           <span className="grpstats-value">{groups.length}</span>

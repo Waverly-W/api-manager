@@ -130,7 +130,8 @@ export function ObjectVersionModal({ current, onClose }: Props) {
 
   return (
     <Modal
-      title={`📑 ${t("version.title")} - ${current.name}`}
+      title={`${t("version.title")} - ${current.name}`}
+      icon="layers"
       onClose={onClose}
       className="modal-version"
       footer={
@@ -170,7 +171,7 @@ export function ObjectVersionModal({ current, onClose }: Props) {
               <span className="diff-legend-add">＋ {t("version.current")}</span>
               <span className="diff-legend-del">− v{sel?.version ?? "?"}</span>
             </span>
-            <span style={{ fontSize: 11, color: "var(--text-faint)" }}>{t("version.compare")}</span>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--text-faint)" }}>{t("version.compare")}</span>
           </div>
           <div className="diff-body">
             {loading && <div className="diff-hint">{t("version.loading")}</div>}

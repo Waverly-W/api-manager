@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 import {
   DEFAULT_SHORTCUTS,
   SHORTCUT_DEFS,
@@ -82,7 +83,7 @@ export function ShortcutsTab({ settings, patch }: SettingsTabProps) {
               <div className="settings-shortcut-keys">
                 {conflict && !isRecording && (
                   <span className="settings-shortcut-warn" title={t("settings.shortcutsDuplicate")}>
-                    ⚠
+                    <Icon name="warning" />
                   </span>
                 )}
                 <button
@@ -106,15 +107,16 @@ export function ShortcutsTab({ settings, patch }: SettingsTabProps) {
                 </button>
                 <button
                   type="button"
-                  className="settings-shortcut-reset"
+                  className="btn small icon-only settings-shortcut-reset"
                   disabled={spec === DEFAULT_SHORTCUTS[d.action]}
                   onClick={() => {
                     setRecording(null);
                     setShortcut(d.action, DEFAULT_SHORTCUTS[d.action]);
                   }}
                   title={t("settings.shortcutsReset")}
+                  aria-label={t("settings.shortcutsReset")}
                 >
-                  ↺
+                  <Icon name="undo" />
                 </button>
               </div>
             </div>
@@ -128,13 +130,14 @@ export function ShortcutsTab({ settings, patch }: SettingsTabProps) {
         </span>
         <button
           type="button"
-          className="settings-shortcut-reset-all"
+          className="btn small settings-shortcut-reset-all"
           onClick={() => {
             setRecording(null);
             setInvalid(false);
             patch({ shortcuts: { ...DEFAULT_SHORTCUTS } });
           }}
         >
+          <Icon name="undo" />
           {t("settings.shortcutsResetAll")}
         </button>
       </div>

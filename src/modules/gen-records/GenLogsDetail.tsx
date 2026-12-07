@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GenLogItem, openPath } from "../../commands";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 import { fmtSize } from "./GenLogsList";
 
 function fmtMs(ms: number): string {
@@ -46,10 +47,12 @@ export function GenLogsDetail({ detail, onRegen }: Props) {
         <span className="genlogs-detail-file">{detail.file}</span>
         <span style={{ flex: 1 }} />
         <button className="btn small" onClick={() => void openDir()}>
-          📂 {t("objects.genLogsOpenDir")}
+          <Icon name="folderOpen" />
+          {t("objects.genLogsOpenDir")}
         </button>
         <button className="btn small primary" onClick={() => onRegen(detail)}>
-          🔁 {t("objects.genLogsRegen")}
+          <Icon name="redo" />
+          {t("objects.genLogsRegen")}
         </button>
       </div>
       {dirErr && <div className="genlogs-direrr">{t("objects.genLogsOpenDirFail", { err: dirErr })}</div>}
@@ -101,7 +104,7 @@ export function GenLogsDetail({ detail, onRegen }: Props) {
               <td>{p.kind}</td>
               <td className="genlogs-desc">{p.desc || "—"}</td>
               <td>{p.mock || "—"}</td>
-              <td>{p.enabled ? "✓" : "—"}</td>
+              <td>{p.enabled ? <Icon name="check" title={t("objects.genDataEnabled")} /> : "—"}</td>
             </tr>
           ))}
         </tbody>

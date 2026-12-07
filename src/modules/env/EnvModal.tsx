@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { EnvStore } from "../../types";
 import { EnvValueModal } from "./EnvValueModal";
 import { Modal } from "../layout/Modal";
+import { Icon } from "../../components/Icon";
 import { useT } from "../../i18n";
 
 interface Props {
@@ -251,7 +252,9 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
                 onContextMenu={(ev) => openMenu(ev, i)}
                 title={draft.active === e.name ? t("envModal.rowTipActive") : t("envModal.rowTip")}
               >
-                <span className="env-drag-handle" title={t("envModal.dragSort")}>⋮⋮</span>
+                <span className="env-drag-handle" title={t("envModal.dragSort")}>
+                  <Icon name="drag" />
+                </span>
                 {editing && i === idx ? (
                   <>
                     <input
@@ -289,7 +292,7 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
 
           <div className="env-set-actions">
             <button className="btn small" onClick={addEnv} title={t("envModal.addTip")}>
-              + {t("common.add")}
+              <Icon name="plus" /> {t("common.add")}
             </button>
             <span className="env-set-actions-spacer" />
             <button
@@ -298,11 +301,11 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
               onClick={() => setValueModal(true)}
               title={env ? t("envModal.manageTip", { name: env.name }) : t("envModal.noSelection")}
             >
-              ✏ {t("envModal.manage")}{env ? ` (${env.name})` : ""}
+              <Icon name="edit" /> {t("envModal.manage")}{env ? ` (${env.name})` : ""}
             </button>
           </div>
 
-          <div style={{ color: "var(--text-faint)", fontSize: 11, marginTop: 10 }}>
+          <div className="env-saved-hint">
             {t("envModal.savedHint")} <code>__envs.json</code>{t("envModal.switchHint")}
           </div>
         </div>
@@ -326,7 +329,7 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
               setMenu(null);
             }}
           >
-            ✎ {t("common.rename")}
+            <Icon name="edit" /> {t("common.rename")}
           </button>
           <button
             onClick={() => {
@@ -334,7 +337,7 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
               setMenu(null);
             }}
           >
-            ⧉ {t("common.copy")}
+            <Icon name="copy" /> {t("common.copy")}
           </button>
           <button
             className="danger"
@@ -343,7 +346,7 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
               setMenu(null);
             }}
           >
-            🗑 {t("common.delete")}
+            <Icon name="delete" /> {t("common.delete")}
           </button>
         </div>
       )}
@@ -370,9 +373,9 @@ export function EnvModal({ envs, onClose, onSave }: Props) {
             </>
           }
         >
-          <div style={{ fontSize: 13, color: "var(--text)" }}>
+          <div className="env-del-text">
             {t("envModal.delConfirm", { name: draft.environments[confirmDel].name })}
-            <div style={{ color: "var(--text-faint)", fontSize: 12, marginTop: 6 }}>
+            <div className="env-del-warn">
               {t("envModal.delWarn")}
             </div>
           </div>

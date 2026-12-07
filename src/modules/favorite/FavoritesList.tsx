@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TreeNode, mqKindLabel } from "../../types";
 import { useT } from "../../i18n";
 import { NodeTypeIcon } from "../layout/NodeTypeIcon";
+import { Icon } from "../../components/Icon";
 
 interface Props {
   /** 已收藏接口节点（已按收藏顺序排好） */
@@ -50,7 +51,9 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
     return (
       <div className="tree favorites-list">
         <div className="favorites-empty">
-          <span className="big">⭐</span>
+          <span className="big">
+            <Icon name="star" />
+          </span>
           <span>{t("favorites.empty")}</span>
           <span className="favorites-empty-hint">{t("favorites.emptyHint")}</span>
         </div>
@@ -81,7 +84,6 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
           <div
             key={node.uuid || node.path}
             className={`node ${selected ? "selected" : ""} ${dragIndex === i ? "dragging" : ""} ${overIndex === i && dragIndex !== null && dragIndex !== i ? "drag-over" : ""}`}
-            style={{ paddingLeft: 8 }}
             draggable
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = "move";
@@ -127,12 +129,13 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
               <button
                 className="node-action favorite-star"
                 title={t("sidebar.removeFavorite")}
+                aria-label={t("sidebar.removeFavorite")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onUnfavorite(node);
                 }}
               >
-                ★
+                <Icon name="star" theme="filled" />
               </button>
             </span>
           </div>

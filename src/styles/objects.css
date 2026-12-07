@@ -1,371 +1,537 @@
-/* ==================== 对象管理 ==================== */
+/*
+ * 对象管理 / 数据生成 / 生成记录 / Mock 占位符 / 前置脚本 相关样式。
+ * 规范见 docs/ui-spec.md：取值只用令牌；按钮、图标按钮、页签、菜单、弹窗外壳复用 components.css，
+ * 这里只写布局与特例。
+ */
+
+/* ==================== 对象管理：左侧树 ==================== */
+.objects-search-box {
+  flex: 1;
+}
+.objects-search-box input {
+  width: 100%;
+}
 .objects-search-icon {
-  font-size: 12px;
+  display: inline-flex;
+  font-size: var(--icon-xs);
+  color: var(--text-faint);
 }
 
 .objects-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: var(--sp-1) var(--sp-3) var(--sp-4);
+}
+/* 树节点行高统一 28px（左右内边距由行内 paddingLeft 控制缩进） */
+.objects-list .node {
+  min-height: 28px;
 }
 
 .objects-empty {
-  padding: 24px 14px;
+  padding: var(--sp-7) var(--sp-4);
   color: var(--text-faint);
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
 }
 
+/* 分组行 */
 .objects-group-row {
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--text);
 }
-
 .objects-group-ops {
   display: none;
-  gap: 2px;
+  gap: var(--sp-0);
   margin-left: auto;
 }
-
 .objects-group-row:hover .objects-group-ops {
   display: flex;
 }
+/* 行内操作按钮：比默认 .icon-btn 小一号，不撑高 28px 的行 */
+.objects-group-ops .icon-btn {
+  width: 22px;
+  height: 22px;
+  font-size: var(--icon-sm);
+}
 
+/* 分组对象计数徽标（悬停时让位给行内操作） */
+.objects-group-count {
+  margin-left: auto;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.objects-group-row:hover .objects-group-count {
+  display: none;
+}
+
+/* 对象行 */
 .objects-object-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 13px;
+  gap: var(--sp-1);
+  font-size: var(--fs-base);
+}
+/* 选中：强调色浅底 + 强调色文字 */
+.node.objects-object-row.selected {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.node .objects-object-icon {
+  color: var(--accent-text);
+  font-size: var(--icon-sm);
 }
 
-.objects-object-row.selected {
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.objects-object-icon {
-  color: var(--accent);
-  font-size: 11px;
-}
-
+/* 对象行：显示名称 + 英文名小字 */
 .objects-object-name {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.objects-object-hash {
-  color: var(--text-faint);
-  font-size: 10px;
-  font-family: var(--font-mono, monospace);
-}
-
-.objects-object-count {
-  background: var(--accent);
-  color: #fff;
-  border-radius: 8px;
-  font-size: 10px;
-  min-width: 16px;
-  height: 16px;
-  line-height: 16px;
-  text-align: center;
-  padding: 0 4px;
-}
-
-.objects-object-ops {
-  display: none;
-  gap: 2px;
-}
-
-.objects-object-row:hover .objects-object-ops {
   display: flex;
-}
-
-.objects-ref-cell {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.objects-ref-cell .doc-object-select {
+  align-items: baseline;
+  gap: var(--sp-2);
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.objects-ref-jump {
-  flex-shrink: 0;
+.objects-object-ename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
 }
 
+/* 被接口引用次数 */
+.objects-object-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 树内联编辑输入框（双击行编辑显示名称） */
+.objects-inline-input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-0) var(--sp-1);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+
+/* 「＋ 新建分组」入口行（分组末尾 / 树末尾） */
+.node.objects-new-subgroup {
+  gap: var(--sp-1);
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  user-select: none;
+}
+.node.objects-new-subgroup:hover {
+  color: var(--accent-text);
+}
+
+/* 已废弃标记 */
+.node.deprecated .node-name,
+.node.deprecated .objects-object-ename {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+.objects-deprecated-badge {
+  margin-left: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius-xs);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--fs-2xs);
+  vertical-align: middle;
+}
+
+/* 底部导入菜单（sidebar-footer 内，靠右显示） */
+.objects-import-menu {
+  bottom: 38px;
+  right: 0;
+}
+
+/* ==================== 简易弹窗（新建分组 / 新增对象 / 删除确认 / DDL 导入） ==================== */
+/* 弹窗上再弹出的遮罩（亦作为 <Modal maskClassName> 提升层级） */
 .objects-import-mask {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  z-index: var(--z-modal-nested);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  background: var(--bg-mask);
+  animation: fade-in var(--dur) var(--ease);
 }
-
 .objects-import-modal {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px 18px;
   width: 520px;
   max-width: 92vw;
   max-height: 86vh;
   overflow: auto;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+  padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-lg);
+  animation: modal-in var(--dur) var(--ease-out);
 }
-
 .objects-import-title {
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-4);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
 }
-
 .objects-import-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-3);
 }
-
 .objects-import-body label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-faint);
+  gap: var(--sp-2);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
 }
-
 .objects-import-body input,
 .objects-import-body select,
 .objects-import-body textarea {
+  min-height: var(--control-h-lg);
+  padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  background: var(--bg);
+  border-radius: var(--radius);
+  background: var(--bg-input);
   color: var(--text);
-  border-radius: 4px;
-  padding: 5px 8px;
-  font-size: 13px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
+  outline: none;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
-
+.objects-import-body input:focus,
+.objects-import-body select:focus,
+.objects-import-body textarea:focus {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
 .objects-import-tip {
-  font-size: 11px;
   color: var(--text-faint);
-  line-height: 1.6;
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
 }
-
 .objects-import-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
 }
 
-/* 导入弹窗：JSON / SQL DDL 模式切换 */
-.objects-import-modes {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 10px;
+/* 删除确认弹窗 */
+.objects-confirm-modal {
+  width: min(420px, 90vw);
 }
-.objects-import-mode {
-  flex: 1;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
+.objects-confirm-body {
+  padding: var(--sp-1) var(--sp-0) var(--sp-3);
   color: var(--text);
-  cursor: pointer;
-  font-size: 13px;
-}
-.objects-import-mode:hover {
-  background: var(--bg-hover);
-}
-.objects-import-mode.active {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: var(--fs-base);
+  line-height: var(--lh-relaxed);
+  word-break: break-all;
 }
 
-/* 对象管理占位页 */
+/* DDL 粘贴输入框 */
+.ddl-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  resize: vertical;
+}
+.ddl-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+/* ==================== 对象管理：右侧占位 / 空状态 ==================== */
 .objects-blank {
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-faint);
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.2em;
 }
-
 /* 无对象时空状态：新增 / 导入引导 */
 .objects-blank-empty {
   flex-direction: column;
-  gap: 10px;
-  font-size: 14px;
+  gap: var(--sp-3);
+  font-size: var(--fs-md);
   letter-spacing: 0.02em;
 }
 .objects-blank-empty .objects-empty-icon {
-  font-size: 44px;
+  display: inline-flex;
+  font-size: var(--icon-xl);
+  color: var(--text-disabled);
 }
 .objects-blank-empty .objects-empty-title {
-  font-size: 20px;
-  font-weight: 600;
   color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.1em;
 }
 .objects-blank-empty .objects-empty-sub {
-  font-size: 13px;
   color: var(--text-faint);
+  font-size: var(--fs-base);
 }
 .objects-blank-empty .objects-empty-actions {
   display: flex;
-  gap: 12px;
-  margin-top: 8px;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
 }
 .objects-blank-empty .objects-empty-actions .btn {
   min-width: 120px;
 }
 
-/* ==================== 对象配置（右侧，kv 表格风格） ==================== */
+/* ==================== 对象配置（右侧） ==================== */
 .objects-detail {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-3);
 }
 .objects-detail-head {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-3);
   border-bottom: 1px solid var(--border);
-  padding-bottom: 10px;
+}
+/* 头部字段：包名 / 对象名称 */
+.objects-head-field {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 200px;
+}
+.objects-head-label {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
 }
 .objects-name-input {
-  font-size: 15px;
-  font-weight: 600;
   flex: 1;
-  min-width: 140px;
-  padding: 4px 8px;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--bg-input);
   color: var(--text);
-  min-width: 0;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  outline: none;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.objects-name-input:hover {
+  border-color: var(--border-light);
 }
 .objects-name-input:focus {
   border-color: var(--accent);
-  outline: none;
+  box-shadow: var(--focus-ring);
 }
-.objects-group-select {
-  font-size: 12px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-input);
-  color: var(--text);
-}
-.objects-hash {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 2px 8px;
-}
-.objects-meta {
-  font-size: 11px;
-  color: var(--text-faint);
+/* 名称 / 包名校验错误提示（CurlImportModal 亦复用） */
+.objects-name-error {
+  margin-top: var(--sp-1);
+  color: var(--err);
+  font-size: var(--fs-xs);
   white-space: nowrap;
-}
-.objects-usage {
-  font-size: 11px;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  padding: 2px 8px;
-  white-space: nowrap;
-  cursor: default;
 }
 .objects-save-btn {
   margin-left: auto;
 }
-.objects-desc-field input {
-  width: 100%;
-  padding: 6px 10px;
-  font-size: 12.5px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text);
+
+/* 右侧页签：属性 / 对象描述 / 代码生成 / 建表语句（外观复用 .tabs / .tab） */
+.tabs.objects-tabs {
+  padding: 0;
+  margin-bottom: var(--sp-1);
 }
-.objects-desc-field input:focus {
-  border-color: var(--accent);
-  outline: none;
+.tab.objects-tab {
+  border: none;
+  background: none;
+  font-family: inherit;
 }
+
+/* 属性区标题 + 操作按钮 */
 .objects-section-title {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-0);
   color: var(--text-dim);
-  padding: 0 2px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
 }
-.objects-section-title .btn-sm {
-  border: 1px solid var(--border);
-  background: var(--bg-panel);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.objects-section-title .btn-sm:last-child {
+/* 「生成一条 Mock 数据」：主按钮靠右，紧贴添加属性 */
+.objects-section-title .objects-gen-mock {
   margin-left: auto;
 }
-.objects-section-title .btn-sm:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-light);
-}
-/* 「生成一条 Mock 数据」：主色按钮（靠右，紧贴添加属性） */
-.objects-section-title .btn-sm.objects-gen-mock {
-  margin-left: auto;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-  font-weight: 600;
-}
-.objects-section-title .btn-sm.objects-gen-mock:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-/* 「添加属性」：绿色按钮（覆盖 last-child 的 margin-left:auto，紧贴生成按钮） */
-.objects-section-title .btn-sm.objects-add-prop {
-  margin-left: 0;
+/* 「添加属性」：成功色按钮 */
+.objects-section-title .btn.objects-add-prop {
+  border-color: var(--ok);
   background: var(--ok);
-  border-color: var(--ok);
-  color: #fff;
-  font-weight: 600;
+  color: var(--text-on-accent);
+  font-weight: var(--fw-semibold);
 }
-.objects-section-title .btn-sm.objects-add-prop:hover {
-  background: color-mix(in srgb, var(--ok) 82%, #000);
+.objects-section-title .btn.objects-add-prop:hover,
+.objects-section-title .btn.objects-add-prop:active {
   border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 85%, var(--bg-deep));
 }
+
 .objects-props-wrap {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 8px 10px 10px;
-  background: var(--bg-panel);
   overflow-x: auto;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
 }
-/* 属性表格行加高 */
+/* 属性表格行加高（≥ 32px） */
 .objects-props-wrap .doc-params-table td {
-  padding: 9px 5px;
+  padding: var(--sp-1) var(--sp-1);
+  height: 36px;
   vertical-align: middle;
 }
+.objects-prop-input {
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.objects-prop-input:hover {
+  border-color: var(--border);
+  background: var(--bg-input);
+}
+.objects-prop-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-input);
+  outline: none;
+}
+
+/* 引用对象单元格：选择按钮 + 跳转 */
+.objects-ref-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+}
+.objects-ref-pick {
+  flex: 1;
+  min-width: 0;
+  max-width: 120px;
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.objects-ref-pick:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.objects-ref-jump {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.objects-ref-jump:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+/* Mock 值输入 + 占位符选择 */
+.objects-mock-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.objects-mock-pick {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: var(--icon-xs);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.objects-mock-pick:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
 /* 生成的 Mock 数据弹窗 */
 .modal-gen-mock {
   width: min(560px, 92vw);
@@ -374,428 +540,254 @@
   margin: 0;
   max-height: 55vh;
   overflow: auto;
-  padding: 10px 12px;
+  padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-input);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
+  background: var(--bg-code);
   color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
   white-space: pre;
 }
-.objects-prop-input {
-  width: 100%;
-  padding: 3px 6px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text);
-  transition: border-color 0.12s, background 0.12s;
-}
-.objects-prop-input:hover,
-.objects-prop-input:focus {
-  border-color: var(--border);
-  background: var(--bg-input);
-  outline: none;
-}
-.objects-ref-cell {
-  white-space: nowrap;
-}
-.objects-ref-cell .doc-object-select {
-  width: calc(100% - 26px);
-  font-size: 12px;
-  padding: 3px 4px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--bg-input);
-  color: var(--text);
-}
-.objects-ref-jump {
-  width: 22px;
-  height: 22px;
-  line-height: 1;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  font-size: 12px;
-}
-.objects-ref-jump:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
 
-/* 分组对象计数徽标 */
-.objects-group-count {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--text-faint);
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0 7px;
-  line-height: 1.6;
-  min-width: 20px;
-  text-align: center;
-}
-.objects-group-row:hover .objects-group-count {
-  display: none;
-}
-
-/* 右侧 Tab 栏：属性 / 对象描述 / 代码生成 */
-.objects-tabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 12px;
-  flex-shrink: 0;
-}
-.objects-tab {
-  padding: 7px 16px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-dim);
-  font-size: 13px;
-  cursor: pointer;
-  transition: color 0.12s;
-}
-.objects-tab:hover {
-  color: var(--text);
-}
-.objects-tab.active {
-  color: var(--text);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
-
-/* 对象描述 tab */
-.objects-desc-field textarea {
-  width: 100%;
-  padding: 8px 10px;
-  font-size: 12.5px;
-  line-height: 1.7;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text);
-  resize: vertical;
-  min-height: 120px;
-}
-.objects-desc-field textarea:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-
-/* 代码生成 tab */
-.objects-codegen {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-  min-height: 0;
-}
-.objects-codegen-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.objects-codegen-head select {
-  padding: 4px 8px;
-  font-size: 12.5px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text);
-}
-.objects-codegen-tip {
-  font-size: 11px;
-  color: var(--text-faint);
-}
-.objects-codegen-pre {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px;
-  font-size: 12.5px;
-  line-height: 1.65;
-}
-
-/* 分组末尾「+ 新建分组」 */
-.objects-new-subgroup {
-  cursor: pointer;
-  user-select: none;
-  opacity: 0.75;
-}
-.objects-new-subgroup:hover {
-  opacity: 1;
-  color: var(--accent);
-}
-
-/* 底部导入菜单（sidebar-footer 内，靠右显示） */
-.objects-import-menu {
-  bottom: 38px;
-  right: 0;
-}
-.ddl-input {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: var(--font-mono, Consolas, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text);
-  resize: vertical;
-}
-.ddl-input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-.objects-import-file-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--accent);
-  background: var(--bg-active);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 4px 10px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.objects-import-file-btn:hover {
-  background: var(--bg-hover);
-}
-
-/* 搜索框占满一行 */
-.objects-search-box {
-  flex: 1;
-}
-.objects-search-box input {
-  width: 100%;
-}
-
-/* 删除确认弹窗 */
-.objects-confirm-modal {
-  width: min(420px, 90vw);
-}
-.objects-confirm-body {
-  font-size: 13px;
-  color: var(--text);
-  padding: 4px 2px 10px;
-  line-height: 1.7;
-  word-break: break-all;
-}
-
-/* 对象描述 tab：Markdown 编辑/预览 */
+/* 对象描述 tab：Markdown 编辑 / 预览 */
 .objects-desc-root {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-3);
   flex: 1;
   min-height: 0;
 }
 .objects-desc-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   flex-shrink: 0;
 }
 .objects-desc-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
   border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--bg-input);
   color: var(--text-dim);
-  border-radius: 6px;
-  padding: 3px 10px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.objects-desc-mode:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 .objects-desc-mode.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .objects-desc-mode:disabled {
-  opacity: 0.5;
-  cursor: default;
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .objects-desc-textarea {
   width: 100%;
   flex: 1;
   min-height: 120px;
-  padding: 8px 10px;
-  font-size: 12.5px;
-  line-height: 1.7;
+  padding: var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--bg-input);
   color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
   resize: vertical;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 .objects-desc-textarea:focus {
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
   outline: none;
 }
 .objects-desc-preview {
   flex: 1;
   min-height: 120px;
   overflow: auto;
-  background: var(--bg-deep);
+  padding: var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 14px;
+  background: var(--bg-code);
   user-select: text;
 }
 
-/* 重命名/新增弹窗名称校验错误提示 */
-.objects-name-error {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--err);
-}
-
-
-/* 树内联编辑输入框（双击行编辑显示名称） */
-.objects-inline-input {
-  flex: 1;
-  min-width: 0;
-  font-size: 12.5px;
-  padding: 2px 5px;
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-  background: var(--bg-input);
-  color: var(--text);
-  outline: none;
-}
-
-/* 对象行：显示名称 + 英文名小字 */
-.objects-object-name {
+/* 代码生成 / 建表语句 tab */
+.objects-codegen {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
+  flex-direction: column;
+  gap: var(--sp-3);
+  flex: 1;
+  min-height: 0;
 }
-.objects-object-ename {
-  font-size: 10.5px;
-  color: var(--text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 头部英文名输入框（次输入框，弱化） */
-.objects-name-input-en {
-  flex: 0 1 200px;
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--text-dim);
-}
-
-/* 右侧头部：包名 / 对象名称 字段 */
-.objects-head-field {
+.objects-codegen-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 200px;
+  gap: var(--sp-3);
 }
-.objects-head-field .objects-name-input {
-  flex: 1;
+.objects-codegen-head select {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: var(--fs-sm);
 }
-.objects-head-label {
-  flex-shrink: 0;
-  font-size: 12px;
+.objects-codegen-tip {
   color: var(--text-faint);
-  white-space: nowrap;
+  font-size: var(--fs-xs);
 }
-.objects-name-error {
-  font-size: 11px;
-  color: var(--danger, #e5484d);
-  white-space: nowrap;
+.objects-codegen-pre {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-code);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
 }
 .objects-codegen-empty {
-  padding: 24px;
+  padding: var(--sp-7);
   text-align: center;
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: var(--fs-base);
+}
+.objects-ddl-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
 }
 
-/* Java 生成风格切换 */
+/* Java 生成风格切换（胶囊单选） */
 .objects-java-style {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin: 6px 0 2px;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 var(--sp-0);
 }
 .objects-style-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 10px;
-  border: 1px solid var(--border, rgba(128,128,128,.35));
-  border-radius: 12px;
-  font-size: 12px;
+  gap: var(--sp-1);
+  padding: var(--sp-0) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
   color: var(--text-faint);
+  font-size: var(--fs-sm);
   cursor: pointer;
   user-select: none;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.objects-style-pill:hover {
+  color: var(--text);
 }
 .objects-style-pill input {
   display: none;
 }
 .objects-style-pill.active {
-  color: var(--accent, #4f9cf9);
-  border-color: var(--accent, #4f9cf9);
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 12%, transparent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
-/* Mock 值输入 + 占位符选择 */
-.objects-mock-cell {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.objects-mock-pick {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--border, rgba(128,128,128,.35));
-  border-radius: 4px;
-  background: transparent;
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--text-faint);
-}
-.objects-mock-pick:hover {
-  color: var(--accent, #4f9cf9);
-  border-color: var(--accent, #4f9cf9);
-}
+/* ==================== Mock 页签 / 前置脚本（编辑区） ==================== */
 .modal-mock {
   width: min(960px, 96vw);
 }
-/* Mock 页签响应体：工具栏（提示 + 测试按钮）与测试结果弹窗 */
+/* Mock 页签响应体：工具栏（提示 + 测试按钮） */
 .mock-body-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+.mock-body-hint {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+.mock-body-hint code {
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+/* 强调色小按钮（Editor 中「测试 / 生成示例」等） */
+.mock-body-test {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.mock-body-test:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+.mock-body-test:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.modal-mock-test {
+  width: min(680px, 94vw);
+}
+.mock-test-pre {
+  max-height: 55vh;
+  overflow: auto;
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-code);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.mock-test-fail {
+  color: var(--err);
 }
 
 /* 前置脚本页签 */
 .prescript-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-3);
   flex: 1;
   min-height: 0;
 }
@@ -806,9 +798,9 @@
 .prescript-editor {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
 }
 .prescript-editor .js-code-editor {
   flex: none;
@@ -817,8 +809,8 @@
 .prescript-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  gap: var(--sp-3);
 }
 .prescript-toolbar .mock-body-hint {
   margin-left: auto;
@@ -826,24 +818,27 @@
 .prescript-snippets {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-input);
 }
 .prescript-snippet {
+  padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-card, transparent);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
   color: var(--text);
-  font-size: 12px;
-  padding: 4px 10px;
+  font-size: var(--fs-sm);
   cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 .prescript-snippet:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 /* 代码片段弹窗 */
 .prescript-snippets-modal {
@@ -853,14 +848,14 @@
 .prescript-snippets-modal .prescript-snippets {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 8px;
+  gap: var(--sp-3);
   padding: 0;
   border: none;
   background: none;
 }
 .prescript-snippets-modal .prescript-snippet {
+  padding: var(--sp-3);
   text-align: left;
-  padding: 8px 10px;
 }
 /* 测试运行弹窗 */
 .prescript-result-modal {
@@ -870,231 +865,197 @@
 .prescript-result-modal .prescript-result {
   max-height: 60vh;
   overflow-y: auto;
-  background: var(--bg-code, #1e1e1e);
 }
 .prescript-running {
-  padding: 24px;
+  padding: var(--sp-7);
   text-align: center;
   color: var(--text-dim);
 }
 .prescript-result {
+  padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-code, #1e1e1e);
-  padding: 10px 12px;
+  background: var(--bg-code);
 }
 .prescript-result-title {
-  font-size: 11px;
-  font-weight: 600;
+  margin-bottom: var(--sp-2);
   color: var(--text-dim);
-  margin-bottom: 6px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
 }
 .prescript-logs {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text);
-  white-space: pre-wrap;
-  word-break: break-all;
   max-height: 220px;
   overflow: auto;
-}
-.mock-body-hint {
-  font-size: 11.5px;
-  color: var(--text-faint);
-}
-.mock-body-hint code {
+  margin: 0;
+  color: var(--text);
   font-family: var(--font-mono);
-  font-size: 11px;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0 4px;
-}
-.mock-body-test {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
-  border-radius: var(--radius);
-  padding: 4px 12px;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.mock-body-test:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-.mock-body-test:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.modal-mock-test {
-  width: min(680px, 94vw);
-}
-.mock-test-pre {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px;
-  max-height: 55vh;
-  overflow: auto;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
   white-space: pre-wrap;
   word-break: break-all;
 }
-.mock-test-fail {
-  color: var(--danger);
-}
+
+/* ==================== Mock 占位符选择弹窗 ==================== */
 .mock-picker-layout {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-4);
   min-height: 280px;
   max-height: 62vh;
 }
 .mock-picker-cats {
   flex-shrink: 0;
-  width: 96px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  border-right: 1px solid var(--border, rgba(128,128,128,.25));
-  padding-right: 10px;
+  gap: var(--sp-0);
+  width: 96px;
+  padding-right: var(--sp-3);
+  border-right: 1px solid var(--border);
   overflow-y: auto;
 }
 .mock-picker-cat {
-  padding: 8px 10px;
+  padding: var(--sp-3);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
-  color: var(--text-faint);
-  font-size: 12.5px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 .mock-picker-cat:hover {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  background: var(--bg-hover);
   color: var(--text);
 }
 .mock-picker-cat.active {
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 14%, transparent);
-  color: var(--accent, #4f9cf9);
-  font-weight: 600;
-}
-.mock-picker-right {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
 }
 .mock-picker-panel {
   flex: 1;
   min-width: 0;
-  overflow-y: auto;
   max-height: 60vh;
-  padding: 2px 4px 6px 2px;
+  overflow-y: auto;
+  padding: var(--sp-0) var(--sp-1) var(--sp-2) var(--sp-0);
   scroll-behavior: smooth;
 }
 .mock-picker-section {
-  margin-bottom: 16px;
+  margin-bottom: var(--sp-5);
 }
 .mock-picker-section-title {
-  margin: 2px 2px 8px;
-  font-size: 12px;
-  font-weight: 600;
+  margin: var(--sp-0) var(--sp-0) var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text-dim);
-  /* 占位符类型下方分隔线 */
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
 }
 .mock-picker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 8px;
-  padding: 2px;
+  gap: var(--sp-3);
+  padding: var(--sp-0);
 }
 .mock-picker-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--border, rgba(128,128,128,.35));
-  border-radius: 6px;
+  gap: var(--sp-0);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: transparent;
-  cursor: pointer;
   text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
 .mock-picker-item:hover {
-  border-color: var(--accent, #4f9cf9);
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 10%, transparent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 .mock-picker-value {
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
-  font-size: 12px;
   color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
 }
 .mock-picker-desc {
-  font-size: 11px;
   color: var(--text-faint);
-}
-.mock-picker-custom-title {
-  margin: 14px 2px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent, #4f9cf9);
+  font-size: var(--fs-xs);
 }
 .mock-picker-item-custom .mock-picker-value {
-  color: var(--accent, #4f9cf9);
+  color: var(--accent-text);
 }
 
-/* 引用对象选择弹窗（树状） */
+/* ==================== 引用对象选择弹窗（树状） ==================== */
 .modal-objref {
   width: min(420px, 92vw);
 }
 .objref-tree {
   max-height: 62vh;
   overflow-y: auto;
-  padding: 2px;
+  padding: var(--sp-0);
 }
 .objref-group-name {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-faint);
+  gap: var(--sp-1);
+  min-height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   user-select: none;
 }
+.objref-group-name.deprecated {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
 .objref-caret {
-  font-size: 11px;
+  display: inline-flex;
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.objref-caret.open {
+  transform: rotate(90deg);
+}
+.objref-folder-icon {
+  display: inline-flex;
+  color: var(--text-faint);
+  font-size: var(--icon-sm);
 }
 .objref-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   width: 100%;
-  padding: 5px 8px;
+  min-height: 28px;
+  padding: 0 var(--sp-3);
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  cursor: pointer;
-  text-align: left;
-  font-size: 13px;
   color: var(--text);
+  font-size: var(--fs-base);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
 }
 .objref-row:hover {
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 12%, transparent);
+  background: var(--bg-hover);
 }
 .objref-row.active {
-  color: var(--accent, #4f9cf9);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .objref-row-icon {
-  font-size: 12px;
-  opacity: .8;
+  display: inline-flex;
+  color: var(--text-dim);
+  font-size: var(--icon-sm);
 }
 .objref-row-name {
   flex: 1;
@@ -1102,160 +1063,60 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.objref-row-check {
-  color: var(--accent, #4f9cf9);
-  font-size: 12px;
+.objref-file {
+  font-family: var(--font-mono);
 }
-.objref-empty {
-  padding: 24px;
-  text-align: center;
+.objref-objname {
   color: var(--text-faint);
-  font-size: 13px;
-}
-.objects-ref-cell {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.objects-ref-pick {
-  flex: 1;
-  min-width: 0;
-  max-width: 120px;
-  padding: 3px 8px;
-  border: 1px solid var(--border, rgba(128,128,128,.35));
-  border-radius: 4px;
-  background: transparent;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--text);
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.objects-ref-pick:hover {
-  border-color: var(--accent, #4f9cf9);
-  color: var(--accent, #4f9cf9);
-}
-
-/* 已废弃标记 */
-.node.deprecated .node-name,
-.node.deprecated .objects-object-ename {
-  text-decoration: line-through;
-  color: var(--text-faint);
-}
-.objects-deprecated-badge {
-  margin-left: 4px;
-  padding: 0 5px;
-  border: 1px solid color-mix(in srgb, #f59e0b 60%, transparent);
-  border-radius: 3px;
-  font-size: 10px;
-  color: #f59e0b;
-  vertical-align: middle;
-}
-.objref-group-name.deprecated {
-  color: var(--text-faint);
-  text-decoration: line-through;
+  font-size: var(--fs-sm);
 }
 .objref-row.deprecated .objref-file,
 .objref-row.deprecated .objref-objname {
   text-decoration: line-through;
   color: var(--text-faint);
 }
-.objref-file {
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+.objref-row-check {
+  display: inline-flex;
+  color: var(--accent-text);
+  font-size: var(--icon-sm);
 }
-.objref-objname {
+.objref-empty {
+  padding: var(--sp-7);
+  text-align: center;
   color: var(--text-faint);
-  font-size: 12px;
-}
-.objref-caret {
-  font-size: 10px;
-  transition: transform .15s;
-}
-.objref-caret.open {
-  transform: rotate(90deg);
-}
-.objref-folder-icon {
-  font-size: 12px;
+  font-size: var(--fs-base);
 }
 
-/* 分组统计弹窗 */
+/* ==================== 分组统计弹窗 ==================== */
 .modal-grpstats {
   width: min(420px, 92vw);
 }
 .grpstats-head {
   display: flex;
-  gap: 12px;
-  padding: 4px 2px 14px;
-  border-bottom: 1px solid var(--border, rgba(128,128,128,.25));
-  margin-bottom: 10px;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-1) var(--sp-0) var(--sp-4);
+  border-bottom: 1px solid var(--border);
 }
 .grpstats-num {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-0);
 }
 .grpstats-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--accent, #4f9cf9);
+  color: var(--accent-text);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
 }
 .grpstats-label {
-  font-size: 11px;
   color: var(--text-faint);
-}
-.grpstats-list {
-  max-height: 46vh;
-  overflow-y: auto;
-}
-.grpstats-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 4px;
-  border-bottom: 1px solid var(--border, rgba(128,128,128,.15));
-  font-size: 13px;
-}
-.grpstats-item.deprecated .grpstats-item-name {
-  text-decoration: line-through;
-  color: var(--text-faint);
-}
-.grpstats-item-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.grpstats-item-count {
-  font-size: 11px;
-  color: var(--text-faint);
-}
-.grpstats-item-count.has {
-  color: var(--accent, #4f9cf9);
-  font-weight: 600;
+  font-size: var(--fs-xs);
 }
 
-/* Java 双风格代码块（Lombok / 原生 上下展示） */
-.objects-style-block {
-  margin-bottom: 12px;
-}
-.objects-style-block:last-child {
-  margin-bottom: 0;
-}
-.objects-style-label {
-  display: inline-block;
-  margin-bottom: 6px;
-  padding: 2px 10px;
-  border-radius: 10px;
-  font-size: 11px;
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 14%, transparent);
-  color: var(--accent, #4f9cf9);
-}
-
-/* ---------- 数据生成弹窗 ---------- */
+/* ==================== 数据生成弹窗 ==================== */
 .gen-modal {
   width: 840px;
   max-width: 92vw;
@@ -1264,297 +1125,226 @@
   padding: 0;
   gap: 0;
 }
-.gen-modal .gen-body {
-  max-height: 62vh;
-}
 .gen-body {
-  padding: 12px 16px;
-  max-height: 60vh;
+  max-height: 62vh;
   overflow: auto;
+  padding: var(--sp-4) var(--sp-5);
 }
+/* 属性表格：表头弱化，行高 ≥ 32px，弱分隔线 */
 .gen-prop-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .gen-prop-table th,
 .gen-prop-table td {
-  border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.25));
-  padding: 5px 6px;
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--border-subtle);
   text-align: left;
 }
-.gen-col-check {
-  width: 30px;
-  text-align: center !important;
+.gen-prop-table th {
+  height: 32px;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
 }
-.gen-kind {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 14%, transparent);
-  color: var(--accent, #4f9cf9);
-  font-size: 11px;
+.gen-prop-table td {
+  height: 36px;
+}
+.gen-prop-table .gen-col-check {
+  width: 30px;
+  text-align: center;
+}
+.gen-prop-table .gen-col-drag {
+  width: 26px;
+  padding: 0 var(--sp-0);
+  text-align: center;
+}
+.gen-drag-handle {
+  display: inline-flex;
+  color: var(--text-faint);
+  font-size: var(--icon-sm);
+  cursor: grab;
+  user-select: none;
+  transition: color var(--dur-fast) var(--ease);
+}
+.gen-drag-handle:active {
+  cursor: grabbing;
+}
+.gen-prop-table tr[draggable="true"] .gen-drag-handle:hover {
+  color: var(--text-dim);
+}
+.gen-prop-table tr.gen-drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
 }
 .gen-row-off td {
   opacity: 0.45;
 }
+.gen-kind {
+  display: inline-block;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+}
+.gen-desc-cell {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
 .gen-mock-cell {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: var(--sp-2);
 }
-.gen-mock-cell input {
+/* 表格内紧凑输入框：需压过 .modal-body 内原生输入框的通用样式（--control-h-lg） */
+.gen-modal .gen-mock-cell input:not([type="checkbox"]):not([type="radio"]) {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
+  min-height: 0;
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
 }
 .gen-mock-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-1);
   border: none;
+  border-radius: var(--radius-sm);
   background: transparent;
+  color: var(--text-faint);
+  font-size: var(--icon-sm);
   cursor: pointer;
-  font-size: 13px;
-  opacity: 0.7;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 .gen-mock-pick:hover {
-  opacity: 1;
+  background: var(--bg-hover);
+  color: var(--accent-text);
 }
+
+/* 生成选项：格式 / 表名 / 条数 / 目录 */
 .gen-options {
-  margin-top: 12px;
   display: grid;
-  gap: 10px;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
 }
 .gen-opt {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-3);
 }
 .gen-opt > label {
-  width: 96px;
   flex: none;
-  font-size: 12px;
-  opacity: 0.85;
+  width: 96px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
 }
 .gen-input {
   flex: 1;
   min-width: 0;
-  padding: 5px 9px;
-  border-radius: 6px;
-  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
 }
 .gen-count {
-  width: 140px;
   flex: none;
+  width: 140px;
 }
 .gen-dir {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: var(--sp-3);
   flex: 1;
   min-width: 0;
 }
 .gen-format-pills {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-2);
 }
-.gen-pill {
+.gen-format-pills .gen-pill {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding: 4px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  gap: var(--sp-1);
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
   cursor: pointer;
-  font-size: 12px;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
-.gen-pill.active {
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 18%, transparent);
-  border-color: var(--accent, #4f9cf9);
-  color: var(--accent, #4f9cf9);
+.gen-format-pills .gen-pill:hover {
+  color: var(--text);
+}
+.gen-format-pills .gen-pill.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .gen-pill input {
   display: none;
 }
 .gen-err {
-  margin-top: 10px;
-  color: #e5534b;
-  font-size: 12px;
+  margin-top: var(--sp-3);
+  color: var(--err);
+  font-size: var(--fs-sm);
 }
 
-/* ---------- 生成完成右下角提示 ---------- */
+/* 生成完成右下角提示（点击打开目录） */
 .gen-done-toast {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 1000;
+  right: var(--sp-6);
+  bottom: var(--sp-6);
+  z-index: var(--z-toast);
   width: 300px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg, #1e2430) 92%, var(--accent, #4f9cf9));
-  border: 1px solid var(--accent, #4f9cf9);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  padding: var(--sp-4);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-sm);
   cursor: pointer;
-  font-size: 12px;
+  animation: modal-in var(--dur) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease);
 }
 .gen-done-toast:hover {
-  border-color: var(--accent, #4f9cf9);
-  filter: brightness(1.08);
+  border-color: var(--accent);
 }
 .gen-done-title {
-  font-weight: 600;
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
+  font-weight: var(--fw-semibold);
+}
+.gen-done-title .i-icon {
+  color: var(--ok);
 }
 .gen-done-file {
-  opacity: 0.8;
+  color: var(--text-dim);
   word-break: break-all;
 }
 .gen-done-open {
-  margin-top: 6px;
-  color: var(--accent, #4f9cf9);
-}
-
-/* ---------- 数据生成记录管理 ---------- */
-.genlogs-modal {
-  width: 1080px;
-  max-width: 94vw;
-}
-.genlogs-modal .modal-body {
-  padding: 0;
-  gap: 0;
-}
-.genlogs-wrap {
-  display: flex;
-  height: 62vh;
-  min-height: 360px;
-}
-.genlogs-list {
-  width: 300px;
-  flex: none;
-  border-right: 1px solid var(--border, rgba(128, 128, 128, 0.25));
-  overflow-y: auto;
-  padding: 8px;
-}
-.genlogs-item {
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  margin-bottom: 4px;
-}
-.genlogs-item:hover {
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 8%, transparent);
-}
-.genlogs-item.active {
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 16%, transparent);
-}
-.genlogs-item-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 3px;
-}
-.genlogs-badge {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 16%, transparent);
-  color: var(--accent, #4f9cf9);
-  font-size: 10px;
-  font-weight: 700;
-}
-.genlogs-item-sub {
-  font-size: 11px;
-  opacity: 0.65;
-}
-.genlogs-detail {
-  flex: 1;
-  min-width: 0;
-  overflow-y: auto;
-  padding: 14px 18px;
-}
-.genlogs-detail-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.genlogs-detail-name {
-  font-size: 15px;
-  font-weight: 700;
-}
-.genlogs-detail-file {
-  margin-left: auto;
-  font-size: 11px;
-  opacity: 0.55;
-  word-break: break-all;
-}
-.genlogs-info {
-  border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
-  border-radius: 8px;
-  padding: 4px 12px;
-  margin-bottom: 14px;
-}
-.genlogs-info-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.12));
-  font-size: 12px;
-}
-.genlogs-info-row:last-child {
-  border-bottom: none;
-}
-.genlogs-info-row label {
-  width: 84px;
-  flex: none;
-  opacity: 0.65;
-}
-.genlogs-path {
-  word-break: break-all;
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
-}
-.genlogs-props-title {
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.genlogs-props {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.genlogs-props th,
-.genlogs-props td {
-  border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.2));
-  padding: 5px 8px;
-  text-align: left;
-}
-.genlogs-props td:first-child {
-  font-family: ui-monospace, monospace;
-}
-.genlogs-empty {
-  padding: 32px;
-  text-align: center;
-  opacity: 0.6;
-  font-size: 13px;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  color: var(--accent-text);
 }
 
-/* ---------- 建表语句 tab ---------- */
-.objects-ddl-title {
-  font-size: 12px;
-  font-weight: 600;
-  opacity: 0.8;
-}
-
-/* ---------- 数据生成记录（视图模式，类似请求历史） ---------- */
+/* ==================== 数据生成记录（侧栏列表 + 右侧详情，类似请求历史） ==================== */
 .genlogs-list-view {
   display: flex;
   flex-direction: column;
@@ -1564,15 +1354,66 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px 6px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+}
+.genlogs-list-count {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
 }
 .genlogs-list-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: var(--sp-1) var(--sp-3) var(--sp-4);
+}
+.genlogs-item {
+  margin-bottom: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.genlogs-item:hover {
+  background: var(--bg-hover);
+}
+.genlogs-item.active {
+  background: var(--accent-soft);
+}
+.genlogs-item.active .genlogs-item-title {
+  color: var(--accent-text);
+}
+.genlogs-item-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-0);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+}
+.genlogs-item-sub {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.genlogs-badge {
+  flex: none;
+  height: 16px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 16px;
+}
+.genlogs-empty {
+  padding: var(--sp-8);
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--fs-base);
 }
 .genlogs-detail-empty {
   height: 100%;
@@ -1581,52 +1422,95 @@
   justify-content: center;
 }
 
-/* 记录数 */
-.genlogs-list-count {
-  font-size: 11px;
-  opacity: 0.65;
-  font-weight: 400;
+.genlogs-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-5);
 }
-
-/* ---------- 数据生成弹窗：拖拽排序 + 描述列 ---------- */
-.gen-col-drag {
-  width: 26px;
-  padding: 0 2px !important;
-  text-align: center;
+.genlogs-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
 }
-.gen-drag-handle {
-  cursor: grab;
-  opacity: 0.45;
-  user-select: none;
-  font-size: 12px;
+.genlogs-detail-name {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
 }
-.gen-drag-handle:active {
-  cursor: grabbing;
-}
-.gen-prop-table tr[draggable="true"] .gen-drag-handle:hover {
-  opacity: 0.9;
-}
-.gen-prop-table tr.gen-drag-over {
-  outline: 2px dashed var(--accent, #4f9cf9);
-  outline-offset: -2px;
-  background: color-mix(in srgb, var(--accent, #4f9cf9) 8%, transparent);
-}
-.gen-desc-cell {
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg, #ccc);
-  opacity: 0.7;
-}
-.genlogs-desc {
-  opacity: 0.7;
+.genlogs-detail-file {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  word-break: break-all;
 }
 .genlogs-direrr {
-  margin-bottom: 10px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  color: #f28b82;
-  background: color-mix(in srgb, #f28b82 12%, transparent);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--err-soft);
+  color: var(--err);
+  font-size: var(--fs-sm);
+}
+.genlogs-info {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-1) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.genlogs-info-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: 32px;
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-sm);
+}
+.genlogs-info-row:last-child {
+  border-bottom: none;
+}
+.genlogs-info-row label {
+  flex: none;
+  width: 84px;
+  color: var(--text-faint);
+}
+.genlogs-path {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  word-break: break-all;
+}
+.genlogs-props-title {
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+}
+.genlogs-props {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.genlogs-props th,
+.genlogs-props td {
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+.genlogs-props th {
+  height: 32px;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+.genlogs-props td {
+  height: 32px;
+}
+.genlogs-props td:first-child {
+  font-family: var(--font-mono);
+}
+.genlogs-props .i-icon {
+  color: var(--ok);
+}
+.genlogs-desc {
+  color: var(--text-dim);
 }

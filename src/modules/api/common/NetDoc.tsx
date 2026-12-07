@@ -3,6 +3,7 @@ import { ApiFile, PacketField, emptyNet } from "../../../types";
 import { KIND_LABELS, buildPacket, displayValue, lengthFieldIndex } from "../../../utils/packet";
 import { CopyBtn } from "./CopyBtn";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   api: ApiFile;
@@ -60,7 +61,11 @@ export function NetDoc({ api }: Props) {
               {withValue && (
                 <td className="mono">
                   {r ? displayValue(f, r) || "—" : "—"}
-                  {err && <div className="packet-err">⚠ {t(err.key, err.params)}</div>}
+                  {err && (
+                    <div className="packet-err">
+                      <Icon name="warning" /> {t(err.key, err.params)}
+                    </div>
+                  )}
                 </td>
               )}
               <td>{f.description || ""}</td>
@@ -124,7 +129,15 @@ export function NetDoc({ api }: Props) {
         <span className="section-title">{t("net.docTitle")}</span>
         <span className="help">{t("net.docHint")}</span>
         <button type="button" className="btn small" onClick={() => void copyMarkdown()}>
-          {copied ? `✔ ${t("net.docCopied")}` : `📋 ${t("net.docCopy")}`}
+          {copied ? (
+            <>
+              <Icon name="check" /> {t("net.docCopied")}
+            </>
+          ) : (
+            <>
+              <Icon name="copy" /> {t("net.docCopy")}
+            </>
+          )}
         </button>
       </div>
 

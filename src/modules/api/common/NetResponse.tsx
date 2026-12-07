@@ -4,6 +4,7 @@ import { bytesToText, hexToBytes, parsePacket } from "../../../utils/packet";
 import { PacketViewTable } from "./PacketViewTable";
 import { CopyBtn } from "./CopyBtn";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   result: NetResult | null;
@@ -32,7 +33,9 @@ export function NetResponse({ result, sending, fields, onSaveExample }: Props) {
       <div className="response">
         <div className="response-body">
           <div className="response-empty">
-            <span className="big">⏳</span>
+            <span className="big">
+              <Icon name="hourglass" />
+            </span>
             <span>{t("resp.sending")}</span>
           </div>
         </div>
@@ -48,7 +51,9 @@ export function NetResponse({ result, sending, fields, onSaveExample }: Props) {
         </div>
         <div className="response-body">
           <div className="response-empty">
-            <span className="big">📡</span>
+            <span className="big">
+              <Icon name="send" />
+            </span>
             <span>{t("net.hint")}</span>
           </div>
         </div>
@@ -124,7 +129,7 @@ export function NetResponse({ result, sending, fields, onSaveExample }: Props) {
               </>
             ) : (
               <button type="button" className="btn small" onClick={() => setSaveOpen(true)}>
-                💾 {t("resp.saveExample")}
+                <Icon name="save" /> {t("resp.saveExample")}
               </button>
             )}
           </div>

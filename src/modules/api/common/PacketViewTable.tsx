@@ -1,6 +1,7 @@
 import { PacketField } from "../../../types";
 import { KIND_LABELS, PacketFieldResult, displayValue } from "../../../utils/packet";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   /** 字段定义（提供描述与「值」列的展示提示） */
@@ -39,7 +40,11 @@ export function PacketViewTable({ fields, rows }: Props) {
             <td className="mono">{displayValue(fields[i], r) || "—"}</td>
             <td>
               {fields[i]?.description || ""}
-              {r.error && <div className="packet-err">⚠ {t(r.error.key, r.error.params)}</div>}
+              {r.error && (
+                <div className="packet-err">
+                  <Icon name="warning" /> {t(r.error.key, r.error.params)}
+                </div>
+              )}
             </td>
           </tr>
         ))}

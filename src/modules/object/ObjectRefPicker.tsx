@@ -2,6 +2,7 @@ import { ReactNode, useState } from "react";
 import { Modal } from "../layout/Modal";
 import { ObjectDef, ObjectGroup, ObjectStore } from "../../types";
 import { useT } from "../../i18n";
+import { Icon } from "../../components/Icon";
 
 interface ObjectRefPickerProps {
   store: ObjectStore;
@@ -48,12 +49,18 @@ export default function ObjectRefPicker({
       className={`objref-row${o.hash === currentHash ? " active" : ""}${dep ? " deprecated" : ""}`}
       onClick={() => onPick(o.hash)}
     >
-      <span className="objref-row-icon">{dep ? "🚫" : "🧩"}</span>
+      <span className="objref-row-icon">
+        <Icon name={dep ? "forbid" : "puzzle"} />
+      </span>
       <span className="objref-row-name">
         <span className="objref-file">{o.name}</span>
         <span className="objref-objname">（{o.object_name}）</span>
       </span>
-      {o.hash === currentHash && <span className="objref-row-check">✓</span>}
+      {o.hash === currentHash && (
+        <span className="objref-row-check">
+          <Icon name="check" />
+        </span>
+      )}
     </button>
     );
   };
@@ -73,8 +80,12 @@ export default function ObjectRefPicker({
           style={{ paddingLeft: 8 + depth * 16, cursor: "pointer" }}
           onClick={() => toggle(g.id)}
         >
-          <span className={`objref-caret${isCollapsed ? "" : " open"}`}>▶</span>
-          <span className="objref-folder-icon">{g.deprecated ? "📁" : "📁"}</span>
+          <span className={`objref-caret${isCollapsed ? "" : " open"}`}>
+            <Icon name="caretRight" />
+          </span>
+          <span className="objref-folder-icon">
+            <Icon name="folder" />
+          </span>
           {g.name}
           {g.deprecated && <span className="objects-deprecated-badge">已废弃</span>}
         </div>
@@ -102,8 +113,12 @@ export default function ObjectRefPicker({
         {ungrouped.length > 0 && (
           <div className="objref-group">
             <div className="objref-group-name" style={{ paddingLeft: 8 }}>
-              <span className="objref-caret">▶</span>
-              <span className="objref-folder-icon">📁</span>
+              <span className="objref-caret">
+                <Icon name="caretRight" />
+              </span>
+              <span className="objref-folder-icon">
+                <Icon name="folder" />
+              </span>
               {t("objects.ungrouped")}
             </div>
             {ungrouped.map((o) => (

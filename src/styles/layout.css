@@ -5,21 +5,22 @@
   height: 100%;
 }
 
-/* 切换工作目录时的全屏转场遮罩（淡入 → 旋转 logo → 淡出） */
+/* 切换工作目录时的全屏转场遮罩（淡入 → 跳动 logo → 淡出） */
 .app-switch-overlay {
   position: fixed;
   inset: 0;
-  z-index: 99998;
+  z-index: var(--z-overlay);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--bg) 68%, transparent);
   opacity: 0;
-  animation: switch-fade-in 0.26s ease forwards;
+  animation: switch-fade-in var(--dur-slow) var(--ease) forwards;
   pointer-events: none;
 }
 .app-switch-overlay.out {
-  animation: switch-fade-out 0.26s ease forwards;
+  animation: switch-fade-out var(--dur-slow) var(--ease) forwards;
 }
 .app-switch-logo {
   width: 72px;
@@ -27,14 +28,14 @@
   animation: switch-pulse 1s ease-in-out infinite;
 }
 .app-switch-logo svg {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
 }
 .app-switch-text {
-  margin-top: 18px;
-  font-size: 15px;
+  margin-top: var(--sp-5);
   color: var(--text);
+  font-size: var(--fs-md);
   letter-spacing: 0.5px;
 }
 @keyframes switch-fade-in {
@@ -54,14 +55,12 @@
   }
 }
 @keyframes switch-pulse {
-  0% {
+  0%,
+  100% {
     transform: scale(1);
   }
   50% {
     transform: scale(1.22);
-  }
-  100% {
-    transform: scale(1);
   }
 }
 
@@ -75,41 +74,50 @@
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 46px;
-  padding: 0 12px;
-  background: var(--bg-deep);
-  border-bottom: 1px solid var(--border);
+  gap: var(--sp-3);
   flex-shrink: 0;
+  height: 44px;
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-deep);
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 14px;
+  gap: var(--sp-3);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
   white-space: nowrap;
 }
+.logo-img {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
 
+/* 有新版本时的角标（无限动画只动 opacity） */
 .logo-update-badge {
-  margin-left: 2px;
-  padding: 3px 7px;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: var(--sp-0);
+  padding: 0 var(--sp-2);
   border: none;
-  border-radius: 9px;
+  border-radius: var(--radius-full);
   background: var(--err);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 700;
+  color: var(--text-on-accent);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
   line-height: 1;
   cursor: pointer;
   animation: badge-pulse 2.2s ease-in-out infinite;
 }
-
 .logo-update-badge:hover {
-  filter: brightness(1.15);
+  animation: none;
+  background: color-mix(in srgb, var(--err) 85%, var(--text-on-accent));
 }
-
 @keyframes badge-pulse {
   0%,
   100% {
@@ -120,38 +128,51 @@
   }
 }
 
-.logo-img {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-.logo-version {
-  margin-left: 6px;
-  font-size: 11px;
+/* 落地页顶栏右侧标语 */
+.toolbar-tagline {
   color: var(--text-faint);
-  font-weight: 500;
+  font-size: var(--fs-sm);
+}
+/* 顶栏控件组内的文字标签（环境 / Mock 端口） */
+.toolbar-label {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
 }
 
+/* 当前工作目录（点击切换） */
 .workspace-chip {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 380px;
+  height: var(--control-h);
+  padding: 0 var(--sp-4);
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-full);
   background: var(--bg-panel);
   color: var(--text-dim);
-  font-size: 12px;
-  max-width: 380px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--fs-sm);
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.workspace-chip .i-icon {
+  font-size: var(--icon-sm);
+  color: var(--text-faint);
+}
+.workspace-chip-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .workspace-chip:hover {
   border-color: var(--border-light);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
@@ -159,33 +180,21 @@
   flex: 1;
 }
 
+/* Mock 开关组：与顶栏其他控件同高（--control-h），内部按钮用小号 */
 .mock-box {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bg-panel);
+  gap: var(--sp-2);
+  height: var(--control-h);
+  padding: 0 var(--sp-1) 0 var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 3px 6px 3px 10px;
-}
-
-.mock-port-input {
-  width: 64px;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 4px;
-  padding: 4px 6px;
-  font-size: 12px;
-  outline: none;
-}
-.mock-port-input:focus {
-  border-color: var(--accent);
+  background: var(--bg-panel);
 }
 
 .mock-status {
-  font-size: 11px;
   color: var(--text-dim);
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 

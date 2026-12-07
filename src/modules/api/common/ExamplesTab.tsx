@@ -18,6 +18,7 @@ import {
 import { highlightJson } from "../http/Response";
 import { CopyBtn } from "./CopyBtn";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 interface Props {
   /** 当前接口 uuid（.examples/<uuid>/ 目录） */
@@ -107,7 +108,7 @@ function MqExampleDetail({
           title={t("examples.mqApplyTip")}
           onClick={onApply}
         >
-          ⬇ {t("examples.apply")}
+          <Icon name="download" /> {t("examples.apply")}
         </button>
       </div>
       <div className="examples-section">
@@ -188,7 +189,7 @@ function NetExampleDetail({
           title={t("examples.netApplyTip")}
           onClick={onApply}
         >
-          ⬇ {t("examples.apply")}
+          <Icon name="download" /> {t("examples.apply")}
         </button>
       </div>
       <div className="examples-section">
@@ -431,11 +432,11 @@ export function ExamplesTab({ uuid, api, onChange, onCountChange }: Props) {
               onClick={() => void exportAllHttp()}
               disabled={loading || exporting}
             >
-              ⬇ {t("examples.exportAll")}
+              <Icon name="export" /> {t("examples.exportAll")}
             </button>
           )}
           <button type="button" className="btn small" onClick={() => void load()} disabled={loading}>
-            🔄 {t("common.refresh")}
+            <Icon name="refresh" /> {t("common.refresh")}
           </button>
         </div>
       </div>
@@ -449,7 +450,9 @@ export function ExamplesTab({ uuid, api, onChange, onCountChange }: Props) {
         <div className="examples-empty">{t("examples.loading")}</div>
       ) : list.length === 0 ? (
         <div className="examples-empty">
-          <span className="big">🧪</span>
+          <span className="big">
+            <Icon name="experiment" />
+          </span>
           <span>{t("examples.empty")}</span>
         </div>
       ) : (
@@ -480,25 +483,27 @@ export function ExamplesTab({ uuid, api, onChange, onCountChange }: Props) {
                 <span className="examples-item-time">{fmtTime(s.time)}</span>
                 <button
                   type="button"
-                  className="examples-icon"
+                  className="icon-btn examples-icon"
                   title={t("examples.rename")}
+                  aria-label={t("examples.rename")}
                   onClick={(e) => {
                     e.stopPropagation();
                     startRename(s);
                   }}
                 >
-                  ✎
+                  <Icon name="edit" />
                 </button>
                 <button
                   type="button"
-                  className="examples-delete"
+                  className="icon-btn danger examples-delete"
                   title={t("examples.delete")}
+                  aria-label={t("examples.delete")}
                   onClick={(e) => {
                     e.stopPropagation();
                     void remove(s);
                   }}
                 >
-                  🗑
+                  <Icon name="delete" />
                 </button>
               </div>
               {expanded === s.file && detail && isMq && (
@@ -517,7 +522,7 @@ export function ExamplesTab({ uuid, api, onChange, onCountChange }: Props) {
                       title={t("examples.applyTip")}
                       onClick={() => apply(detail)}
                     >
-                      ⬇ {t("examples.apply")}
+                      <Icon name="download" /> {t("examples.apply")}
                     </button>
                   </div>
                   <div className="examples-section">

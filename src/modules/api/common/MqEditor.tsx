@@ -6,6 +6,7 @@ import { MqDoc } from "./MqDoc";
 import { MqKindSelect } from "./MqKindSelect";
 import { listExamples, saveExample } from "../../../commands";
 import { useT } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 
 // 代码生成页签懒加载（与 Editor / NetEditor 一致）
 const CodeTab = lazy(() => import("../common/CodeTab").then((m) => ({ default: m.CodeTab })));
@@ -205,7 +206,7 @@ export function MqEditor({
             onClick={onSaveVersion}
             title={currentVersion > 0 ? t("tab.currentVersion", { v: currentVersion }) : t("tab.noVersion")}
           >
-            💾 {t("tab.save")}
+            <Icon name="save" /> {t("tab.save")}
           </button>
         )}
       </div>
@@ -242,7 +243,7 @@ export function MqEditor({
               <label className="mq-format">
                 {t("mq.msgFormat")}
                 <select
-                  className="mq-format-select"
+                  className="select mq-format-select"
                   value={body.mode === "json" || body.mode === "xml" ? body.mode : "raw"}
                   onChange={(e) =>
                     set({ body: { ...body, mode: e.target.value as BodyData["mode"] } })
@@ -256,9 +257,13 @@ export function MqEditor({
                 </select>
               </label>
               <button className="btn small" onClick={() => void saveAsExample()} title={t("mq.saveExampleTip")}>
-                💾 {t("mq.saveExample")}
+                <Icon name="save" /> {t("mq.saveExample")}
               </button>
-              {saveMsg && <span className="mq-saved">✔ {saveMsg}</span>}
+              {saveMsg && (
+                <span className="mq-saved">
+                  <Icon name="check" /> {saveMsg}
+                </span>
+              )}
               {saveErr && <span className="body-format-error">{saveErr}</span>}
             </div>
             <div className="body-raw-wrap">
@@ -283,7 +288,7 @@ export function MqEditor({
               <label className="mq-field" title={t("mq.consumeGroupTip")}>
                 <span className="label">{t("mq.consumeGroup")}</span>
                 <input
-                  className="url-input"
+                  className="input mono mq-group"
                   value={mq.group}
                   placeholder={t("mq.consumeGroupPlaceholder")}
                   spellCheck={false}
@@ -293,7 +298,7 @@ export function MqEditor({
               <label className="mq-field" title={t("mq.offsetTip")}>
                 <span className="label">{t("mq.offset")}</span>
                 <select
-                  className="mq-kind-select"
+                  className="select mq-kind-select"
                   value={mq.offset}
                   onChange={(e) =>
                     set({ mq: { ...mq, offset: e.target.value === "earliest" ? "earliest" : "latest" } })
@@ -306,7 +311,7 @@ export function MqEditor({
               <label className="mq-field" title={t("mq.maxMessagesTip")}>
                 <span className="label">{t("mq.maxMessages")}</span>
                 <input
-                  className="url-input mq-num"
+                  className="input mono mq-num"
                   type="number"
                   min={1}
                   value={mq.maxMessages}
@@ -318,7 +323,7 @@ export function MqEditor({
               <label className="mq-field" title={t("net.timeoutTip")}>
                 <span className="label">{t("net.timeout")}</span>
                 <input
-                  className="url-input mq-num"
+                  className="input mono mq-num"
                   type="number"
                   min={100}
                   step={100}

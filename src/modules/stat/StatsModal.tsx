@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { TreeNode, mqKindLabel } from "../../types";
 import iconMq from "../../../asserts/icon/MQ.png";
 import { Modal } from "../layout/Modal";
+import { Icon } from "../../components/Icon";
 import { NodeTypeIcon } from "../layout/NodeTypeIcon";
 import { useT } from "../../i18n";
 
@@ -10,15 +11,16 @@ interface Props {
   onClose: () => void;
 }
 
+/** 方法配色：标准 HTTP 方法取设计令牌（与侧栏方法标签一致，随主题切换） */
 const METHOD_COLORS: Record<string, string> = {
-  GET: "#4f8ef7",
-  POST: "#37b26c",
-  PUT: "#f0a63a",
-  PATCH: "#9a6cf0",
-  DELETE: "#e05561",
-  HEAD: "#5bc0de",
-  OPTIONS: "#8895a7",
-  // WebDAV 专用方法
+  GET: "var(--method-get)",
+  POST: "var(--method-post)",
+  PUT: "var(--method-put)",
+  PATCH: "var(--method-patch)",
+  DELETE: "var(--method-delete)",
+  HEAD: "var(--method-head)",
+  OPTIONS: "var(--method-options)",
+  // WebDAV 专用方法：图表分类色（无对应令牌，保留原色值）
   PROPFIND: "#7d6cf0",
   PROPPATCH: "#c264d8",
   MKCOL: "#37b26c",
@@ -28,6 +30,7 @@ const METHOD_COLORS: Record<string, string> = {
   UNLOCK: "#a0a8b8",
   REPORT: "#5f7fbf",
 };
+/** 未知方法的图表分类色（数据可视化色板，保留原色值） */
 const FALLBACK_COLORS = ["#4f8ef7", "#37b26c", "#f0a63a", "#9a6cf0", "#e05561", "#5bc0de", "#8895a7"];
 
 interface Stats {
@@ -291,7 +294,7 @@ export function StatsModal({ node, onClose }: Props) {
   );
 
   return (
-    <Modal title={`📊 ${t("stats.title")} - ${node.name}`} onClose={onClose} className="stats-modal">
+    <Modal title={`${t("stats.title")} - ${node.name}`} icon="chart" onClose={onClose} className="stats-modal">
       <div className="stats-cards">
         {card("total", stats.totalApis, t("stats.totalApis"))}
         {card("http", stats.httpApis, t("stats.httpApis"), { select: "http", icon: "http" })}
@@ -358,7 +361,7 @@ export function StatsModal({ node, onClose }: Props) {
               {stats.items.map((it) => (
                 <div key={it.name} className="stats-bar-row">
                   <span className="stats-bar-name" title={it.name}>
-                    {it.kind === "folder" ? "📁 " : "🌐 "}
+                    <Icon name={it.kind === "folder" ? "folder" : "api"} className="stats-bar-icon" />
                     {it.name}
                   </span>
                   <div className="stats-bar-track">

@@ -49,7 +49,7 @@ export function EnvValueModal({ name, variables, onSave, onClose, maskClassName 
           <span className="help">{t("envValue.hint")}</span>
         </div>
         <EnvVarEditor rows={draft} onChange={setDraft} />
-        <div style={{ color: "var(--text-faint)", fontSize: 11, marginTop: 10 }}>
+        <div className="env-saved-hint">
           {t("envValue.savedHint")} <code>__envs.json</code>
         </div>
       </div>
