@@ -216,3 +216,169 @@
 }
 
 /* .switch / .btn / .copy-btn 已迁至 components.css */
+
+/* ============ 编辑区多标签页（Apifox 风格） ============ */
+.open-tabs {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  height: 40px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.open-tabs-strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.open-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+.open-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+  max-width: 220px;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  font-size: var(--fs-base);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.open-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+/* 活动标签：正文色加粗 + 底部紫色指示条 */
+.open-tab.active {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.open-tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--dur) var(--ease-out);
+}
+.open-tab.active::after {
+  transform: scaleX(1);
+}
+.open-tab.dragging {
+  opacity: 0.45;
+}
+.open-tab.drag-over {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.open-tab .open-tab-method {
+  flex-shrink: 0;
+  background: none;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+}
+.open-tab-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: var(--icon-sm);
+}
+.open-tab-icon .node-type-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+.open-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.open-tab-name.deprecated {
+  text-decoration: line-through;
+  text-decoration-color: var(--err);
+}
+/* 尾部：未保存圆点 / 关闭按钮叠放在同一位置，悬停时圆点让位给关闭按钮 */
+.open-tab-end {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.open-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.open-tab-close {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: var(--icon-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.open-tab.active .open-tab-close,
+.open-tab:hover .open-tab-close {
+  opacity: 1;
+}
+.open-tab-close:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+/* 未保存：平时显示圆点，悬停才换成关闭按钮 */
+.open-tab.unsaved .open-tab-close {
+  opacity: 0;
+}
+.open-tab.unsaved:hover .open-tab-close {
+  opacity: 1;
+}
+.open-tab.unsaved:hover .open-tab-dot {
+  opacity: 0;
+}
+.open-tabs-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: var(--icon-md);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.open-tabs-add:hover {
+  background: var(--bg-hover);
+  color: var(--accent-text);
+}

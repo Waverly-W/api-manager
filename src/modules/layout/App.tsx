@@ -41,6 +41,9 @@ import { useVcs } from "../../hooks/useVcs";
 import { useShortcuts } from "../../hooks/useShortcuts";
 import { useObjects } from "../../hooks/useObjects";
 import { useHideFlush } from "../../hooks/useHideFlush";
+import { useOpenTabs } from "../../hooks/useOpenTabs";
+import { useEvent } from "../../hooks/useEvent";
+import { OpenTabs } from "./OpenTabs";
 import { GenLogItem } from "../../commands";
 import { useT } from "../../i18n";
 
@@ -533,14 +536,57 @@ export default function App() {
   }, [dirty, api, selectedPath, showToast, t, reloadMockApiIfRunning, mock.running]);
   autoSaveRef.current = handleAutoSave;
 
-  // 选中接口：切换前自动保存当前接口改动，并清空响应
+  // 每个标签最近一次的 HTTP 响应：切回标签时恢复（纯内存，不持久化）
+  const respCache = useRef(new Map<string, NonNullable<typeof response>>());
+  useEffect(() => {
+    if (selectedPath && response) respCache.current.set(selectedPath, response);
+  }, [selectedPath, response]);
+
+  // 选中接口：切换前自动保存当前接口改动；响应区先清空，加载完后恢复该接口上次的响应
   const selectNode = useCallback(
     async (node: TreeNode) => {
       setResponse(null);
       await wsSelectNode(node, api, dirty, handleAutoSave);
+      const cached = respCache.current.get(node.path);
+      if (cached) setResponse(cached);
     },
     [wsSelectNode, api, selectedPath, dirty, handleAutoSave]
   );
+
+  // ---------- 多标签页 ----------
+  const openTabs = useOpenTabs(workspace, tree, selectedPath);
+  /** 关闭标签：关的是当前标签时切到右侧（没有则左侧）标签；全部关完则保存并清空编辑区 */
+  const closeTabs = useEvent(
+    async (paths: string[]) => {
+      const drop = new Set(paths);
+      paths.forEach((p) => respCache.current.delete(p));
+      const order = openTabs.nodes.map((n) => n.path);
+      openTabs.close(paths);
+      if (!selectedPath || !drop.has(selectedPath)) return;
+      const at = order.indexOf(selectedPath);
+      const next =
+        order.slice(at + 1).find((p) => !drop.has(p)) ??
+        order.slice(0, Math.max(at, 0)).reverse().find((p) => !drop.has(p));
+      const nextNode = next ? openTabs.nodeOf(next) : null;
+      if (nextNode) {
+        await selectNode(nextNode);
+        return;
+      }
+      await handleAutoSave();
+      setSelectedPath(null);
+      setApi(null);
+      setDirty(false);
+      setResponse(null);
+    }
+  );
+  // 传给 memo 的标签栏：回调保持引用稳定，输入时标签栏不跟着重渲染
+  const tabSelect = useEvent((node: TreeNode) => void selectNode(node));
+  const tabClose = useEvent((paths: string[]) => void closeTabs(paths));
+  // 标签栏「+」：在当前接口所在分组下新建（没有打开的接口时建在根目录）
+  const tabNewApi = useEvent(() => {
+    const dir = selectedPath ? selectedPath.replace(/[\\/][^\\/]*$/, "") : "";
+    openModal("newApi", dir);
+  });
 
   // 对象管理：跳转到引用该对象的接口
   const jumpToApi = useCallback(
@@ -852,6 +898,17 @@ export default function App() {
             <RightPane
               view={view}
               api={api}
+              tabsBar={
+                <OpenTabs
+                  nodes={openTabs.nodes}
+                  activePath={selectedPath}
+                  dirty={dirty}
+                  onSelect={tabSelect}
+                  onClose={tabClose}
+                  onMove={openTabs.move}
+                  onNewApi={tabNewApi}
+                />
+              }
               breadcrumb={apiBreadcrumb}
               historyDetail={history.detail}
               historyDetailLoading={history.detailLoading}

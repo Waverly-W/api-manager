@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { ReactNode, Suspense, lazy } from "react";
 import { useT } from "../../i18n";
 import { ApiFile, HttpResult, NetResult, WsLogEntry } from "../../types";
 import { HistoryDetail as HistoryDetailType } from "../../commands";
@@ -21,6 +21,8 @@ const GenLogsDetail = lazy(() => import("../gen-records/GenLogsDetail").then((m)
 interface RightPaneProps {
   view: AppView;
   api: ApiFile | null;
+  /** 编辑区顶部的多标签页（接口管理 / 收藏视图显示） */
+  tabsBar?: ReactNode;
   /** 右侧接口面包屑：工作区名称 / …/ 分组名称 / 接口名称 */
   breadcrumb?: string[];
   historyDetail: HistoryDetailType | null;
@@ -84,6 +86,7 @@ interface RightPaneProps {
 export function RightPane({
   view,
   api,
+  tabsBar,
   breadcrumb,
   historyDetail,
   historyDetailLoading,
@@ -189,7 +192,10 @@ export function RightPane({
               <GenLogsDetail detail={genLogsDetail} onRegen={onGenLogsRegen} />
             </Suspense>
           </div>
-        ) : view === "favorites" && favoritesCount === 0 ? (
+        ) : (
+          <>
+          {tabsBar}
+          {view === "favorites" && favoritesCount === 0 ? (
           // 收藏列表为空：右侧同步为空，提示去收藏接口
           <div className="empty-editor">
             <span className="big">
@@ -236,6 +242,8 @@ export function RightPane({
             </span>
             <span>{t("editor.emptyHint")}</span>
           </div>
+        )}
+          </>
         )}
       </div>
     </>
