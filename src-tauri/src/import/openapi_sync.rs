@@ -135,6 +135,16 @@ pub(crate) fn sync_openapi_value(
         ..Default::default()
     };
     let mut used: HashSet<usize> = HashSet::new();
+    // 本次文档里出现的全部 x-source：已有接口的 source 不在其中时（如方法改名），允许按「方法 + 路径」接管它
+    let incoming_sources: HashSet<String> = paths
+        .values()
+        .map(|item| resolve_ref(item, json))
+        .filter_map(|item| item.as_object())
+        .flat_map(|m| m.values())
+        .filter_map(|op| op.get("x-source").and_then(|v| v.as_str()))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     let mut tag_dirs: HashMap<String, PathBuf> = HashMap::new();
     let mut entries: Vec<(&String, &Value)> = paths.iter().collect();
     entries.sort_by(|a, b| a.0.cmp(b.0));
@@ -171,7 +181,7 @@ pub(crate) fn sync_openapi_value(
                 .to_string();
             api.deprecated = op.get("deprecated").and_then(|v| v.as_bool()).unwrap_or(false);
 
-            let matched = find_match(&api, &existing, &by_source, &by_key, &used);
+            let matched = find_match(&api, &existing, &by_source, &by_key, &used, &incoming_sources);
             match matched {
                 Some(i) => {
                     used.insert(i);
@@ -302,14 +312,16 @@ fn match_key(method: &str, path: &str) -> String {
     format!("{} {}", method.trim().to_uppercase(), norm.join("/"))
 }
 
-/// 查找已有接口：有 source 时先按 source 匹配；否则（或未命中）按方法 + 路径匹配，
-/// 但不会抢占另一个 source 不同的接口
+/// 查找已有接口：有 source 时先按 source 匹配；否则（或未命中）按方法 + 路径匹配。
+/// 方法 + 路径命中的接口若属于本次文档里另一个仍存在的 source，则不抢占（那个 source 会自己匹配它）；
+/// 若它的 source 已不在本次文档中（如方法改名），视为同一接口并更新 source
 fn find_match(
     api: &ApiFile,
     existing: &[Existing],
     by_source: &HashMap<String, usize>,
     by_key: &HashMap<String, usize>,
     used: &HashSet<usize>,
+    incoming_sources: &HashSet<String>,
 ) -> Option<usize> {
     if !api.source.is_empty() {
         if let Some(&i) = by_source.get(&api.source) {
@@ -323,7 +335,11 @@ fn find_match(
         return None;
     }
     let old_source = &existing[i].api.source;
-    if !old_source.is_empty() && !api.source.is_empty() && *old_source != api.source {
+    if !old_source.is_empty()
+        && !api.source.is_empty()
+        && *old_source != api.source
+        && incoming_sources.contains(old_source)
+    {
         return None;
     }
     Some(i)

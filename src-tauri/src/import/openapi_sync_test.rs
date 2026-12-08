@@ -123,6 +123,26 @@ fn matches_by_source_when_path_changes_and_marks_missing() {
 }
 
 #[test]
+fn renamed_method_takes_over_same_path() {
+    let root = temp_root("rename");
+    let opts = OpenApiSyncOptions { folder: Some("后端".into()), mark_missing: true };
+    sync_openapi_value(&root, &doc("更新用户", json!({}), false), &opts).unwrap();
+    let uuid_before = all_apis(&root.join("后端")).into_iter().find(|e| e.api.method == "POST").unwrap().api.uuid;
+
+    // 方法改名：x-source 变了，路径不变 → 原地更新，不重复创建、不标废弃
+    let mut d = doc("更新用户", json!({}), false);
+    d["paths"]["/users/{id}"]["post"]["x-source"] = json!("com.demo.UserController#modify");
+    let r = sync_openapi_value(&root, &d, &opts).unwrap();
+    assert_eq!((r.created, r.updated, r.deprecated), (0, 1, 0));
+    let apis = all_apis(&root.join("后端"));
+    assert_eq!(apis.len(), 2);
+    let post = apis.iter().find(|e| e.api.method == "POST").unwrap();
+    assert_eq!(post.api.uuid, uuid_before);
+    assert_eq!(post.api.source, "com.demo.UserController#modify");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn match_key_normalizes_path_params() {
     assert_eq!(match_key("get", "/a/{id}/"), match_key("GET", "/a/:userId"));
     assert_eq!(match_key("get", "/f/{id}.json"), "GET /f/{}.json");
