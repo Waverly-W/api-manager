@@ -322,11 +322,6 @@
   text-decoration-color: var(--err);
   text-decoration-thickness: 1.5px;
 }
-.node.deprecated .node-endpoint {
-  font-style: italic;
-  text-decoration: line-through;
-  text-decoration-color: var(--err);
-}
 .node.deprecated .node-icon {
   opacity: 0.65;
 }
@@ -413,17 +408,6 @@
 .node.selected .node-count {
   background: var(--accent-soft);
   color: var(--accent-text);
-}
-.node .node-endpoint {
-  flex-shrink: 1;
-  max-width: 40%;
-  margin-left: var(--sp-2);
-  overflow: hidden;
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .node .node-method {
   flex-shrink: 0;

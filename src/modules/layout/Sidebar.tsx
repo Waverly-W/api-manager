@@ -380,13 +380,6 @@ const NodeRow = memo(function NodeRow({
   const isSortPos = dropPos === "top" || dropPos === "bottom";
   const isMoveInto = dropPos === "inside";
   const showDragOver = canDrop && dragOver === dropTarget && isMoveInto;
-  // 路径默认不在行内显示（悬停提示里看）；仅当搜索词只命中路径、没命中名称时行内显示，说明为什么命中
-  const showEndpoint =
-    !isFolder &&
-    !!filter &&
-    !!node.endpoint &&
-    !node.name.toLowerCase().includes(filter) &&
-    node.endpoint.toLowerCase().includes(filter);
 
   return (
     <div>
@@ -493,7 +486,6 @@ const NodeRow = memo(function NodeRow({
             {node.apiCount}
           </span>
         )}
-        {showEndpoint && <span className="node-endpoint">{node.endpoint}</span>}
         {!isFolder &&
           node.method &&
           !isWs &&
