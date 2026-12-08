@@ -25,3 +25,11 @@ export function patchTreeNode(node: TreeNode, path: string, patch: Partial<TreeN
   });
   return changed ? { ...node, children } : node;
 }
+
+/** 树里前置显示的 Method 缩写（Apifox 风格：DELETE → DEL，OPTIONS → OPT） */
+export function shortMethod(method?: string): string {
+  const m = (method || "GET").toUpperCase();
+  if (m === "DELETE") return "DEL";
+  if (m === "OPTIONS") return "OPT";
+  return m;
+}

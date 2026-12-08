@@ -510,6 +510,8 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
         </div>
       )}
       <div className="editor-head">
+        {/* Method 与 URL 合成一个输入框（Apifox 风格） */}
+        <div className={`url-bar${urlError ? " url-error" : ""}`}>
         {isWs ? (
           <div className="scheme-switch" title={t("editor.wsType")}>
             <button
@@ -556,7 +558,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
               </select>
             )}
             <select
-              className="method-select"
+              className={`method-select method-${(api.method || "get").toLowerCase()}`}
               value={api.method}
               onChange={(e) => {
                 const v = e.target.value;
@@ -576,8 +578,8 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             </select>
           </>
         )}
-        <div className={`url-input-wrap${urlError ? " url-error" : ""}`}>
-          <span className="url-scheme">{isWs ? "WS" : isSocketIo ? "SIO" : "URL"}</span>
+        <div className="url-input-wrap">
+          {(isWs || isSocketIo) && <span className="url-scheme">{isWs ? "WS" : "SIO"}</span>}
           <input
             className="url-input"
             value={effectiveUrl}
@@ -606,6 +608,7 @@ export function Editor({ api, baseUrl, breadcrumb, onChange, onSend, onSaveVersi
             }}
             spellCheck={false}
           />
+        </div>
         </div>
         <button
           className="send-btn"

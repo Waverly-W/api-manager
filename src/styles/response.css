@@ -13,15 +13,51 @@
   background: var(--bg-panel);
 }
 
-/* 头部：高 40px，状态码 + 耗时 / 大小 + 「保存为示例」 */
+/* 头部（Apifox 风格）：左侧 Body / Header 页签，右侧状态码 + 耗时 / 大小 + 「保存为示例」 */
 .response-head {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   gap: var(--sp-4);
   min-height: 40px;
-  padding: var(--sp-1) var(--sp-5);
+  padding: 0 var(--sp-5);
   border-bottom: 1px solid var(--border);
+}
+.resp-head-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  margin-left: auto;
+}
+/* 头部里的页签：贴底下划线，与请求区页签同款 */
+.response-head .resp-tabs {
+  align-self: stretch;
+  margin-bottom: -1px;
+  border-bottom: none;
+}
+.response-head .resp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-regular);
+}
+.response-head .resp-tab:first-child {
+  padding-left: 0;
+}
+.response-head .resp-tab.active {
+  border-bottom-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--fw-medium);
+}
+.response-head .resp-tab .count {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--ok);
+  font-size: var(--fs-xs);
 }
 /* 尚无响应时的标题 */
 .response-head-empty {
@@ -36,7 +72,7 @@
   align-items: center;
   flex-shrink: 0;
   height: 22px;
-  padding: 0 var(--sp-3);
+  padding: 0 var(--sp-2);
   border-radius: var(--radius-sm);
   background: var(--bg-active);
   color: var(--text-dim);
@@ -195,6 +231,40 @@
 .view-select:focus {
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
+}
+/* 响应格式分段切换（Apifox 的 Pretty / Raw / Preview 风格） */
+.view-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-0);
+  height: var(--control-h-sm);
+  padding: var(--sp-0);
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+}
+.view-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--sp-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.view-seg-btn:hover {
+  color: var(--text);
+}
+.view-seg-btn.active {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font-weight: var(--fw-medium);
 }
 .view-copy {
   display: inline-flex;

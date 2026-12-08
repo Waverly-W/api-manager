@@ -180,6 +180,91 @@
   line-height: var(--lh-tight);
 }
 
+/* Method + URL 合成一个输入框（Apifox 风格）：外框在 .url-bar，内部控件去边框 */
+.url-bar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--control-h-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.url-bar:hover {
+  border-color: var(--border-light);
+}
+.url-bar:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.url-bar.url-error {
+  border-color: var(--err);
+  box-shadow: 0 0 0 2px var(--err-soft);
+}
+.url-bar .method-select,
+.url-bar .scheme-switch {
+  height: 100%;
+  border: none;
+  border-right: 1px solid var(--border);
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: transparent;
+  box-shadow: none;
+}
+.url-bar .method-select {
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-bold);
+}
+.url-bar .method-select.method-get {
+  color: var(--method-get);
+}
+.url-bar .method-select.method-post {
+  color: var(--method-post);
+}
+.url-bar .method-select.method-put {
+  color: var(--method-put);
+}
+.url-bar .method-select.method-delete {
+  color: var(--method-delete);
+}
+.url-bar .method-select.method-patch {
+  color: var(--method-patch);
+}
+.url-bar .method-select.method-head {
+  color: var(--method-head);
+}
+.url-bar .method-select.method-options {
+  color: var(--method-options);
+}
+.url-bar .method-select:hover {
+  background: var(--bg-hover);
+}
+.url-bar .method-select:focus {
+  box-shadow: none;
+}
+.url-bar .method-select option {
+  color: var(--text);
+}
+.url-bar .scheme-switch {
+  padding: var(--sp-0);
+}
+.url-bar .url-input-wrap {
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.url-bar .url-input {
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+}
+
 /* 发送：视图中的主操作 */
 .send-btn {
   flex-shrink: 0;
@@ -411,32 +496,35 @@
   margin-top: var(--sp-3);
 }
 
-/* ============ Body 模式（二级下划线页签） ============ */
+/* ============ Body 模式（Apifox 风格胶囊：选中为紫色实心） ============ */
 .body-modes {
   display: flex;
-  gap: var(--sp-0);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
   margin-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--border);
 }
 .body-mode {
-  margin-bottom: -1px;
-  padding: var(--sp-2) var(--sp-4);
-  border-bottom: 2px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--radius-full);
   color: var(--text-dim);
   font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
   cursor: pointer;
   user-select: none;
   transition:
     color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease);
 }
 .body-mode:hover {
+  background: var(--bg-hover);
   color: var(--text);
 }
 .body-mode.active {
-  border-bottom-color: var(--accent);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--text-on-accent);
 }
 
 .body-raw-wrap {

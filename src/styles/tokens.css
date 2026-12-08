@@ -23,6 +23,7 @@
   --bg-code: #191a1d; /* 代码 / 只读预览块 */
   --bg-hover: #2b2d32; /* 悬停 */
   --bg-active: #34373d; /* 选中 / 按下 */
+  --bg-selected: #2c2840; /* 树 / 列表选中行（实色，悬浮按钮可直接铺底） */
   --bg-mask: rgba(8, 9, 11, 0.6); /* 弹窗遮罩 */
 
   /* 边框 */
@@ -38,13 +39,13 @@
   --text-on-accent: #ffffff;
 
   /* 品牌 / 强调色 */
-  --accent: #3070e8;
-  --accent-hover: #4280f2;
-  --accent-active: #2861d0;
-  --accent-text: #6ea4ff; /* 链接 / 强调文字（深色背景上可读） */
-  --accent-soft: rgba(48, 112, 232, 0.16); /* 选中背景、轻量强调底 */
-  --accent-border: rgba(48, 112, 232, 0.5);
-  --focus-ring: 0 0 0 2px rgba(48, 112, 232, 0.45);
+  --accent: #9373ee;
+  --accent-hover: #a68af2;
+  --accent-active: #7f60e0;
+  --accent-text: #b5a1ff; /* 链接 / 强调文字（深色背景上可读） */
+  --accent-soft: rgba(147, 115, 238, 0.18); /* 选中背景、轻量强调底 */
+  --accent-border: rgba(147, 115, 238, 0.55);
+  --focus-ring: 0 0 0 2px rgba(147, 115, 238, 0.45);
 
   /* 状态色（实色用于图标 / 文字 / 圆点，-soft 用于浅底） */
   --ok: #2fbf7a;
@@ -57,13 +58,13 @@
   --info-soft: rgba(74, 163, 255, 0.14);
 
   /* HTTP 方法色 */
-  --method-get: #2fbf7a;
-  --method-post: #f0a33a;
-  --method-put: #4a8cf6;
-  --method-delete: #ef6464;
-  --method-patch: #ad6af5;
-  --method-head: #1fb5a5;
-  --method-options: #8a919c;
+  --method-get: #32c27d;
+  --method-post: #f5874a;
+  --method-put: #4ea1fb;
+  --method-delete: #f26b5f;
+  --method-patch: #dc6cf3;
+  --method-head: #2cc4ae;
+  --method-options: #98a2b3;
 
   /* 代码高亮 */
   --syntax-key: #7cb7ff;
@@ -166,50 +167,51 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg-deep: #eceef2;
-  --bg-sidebar: #f3f4f7;
-  --bg: #f8f9fb;
+  --bg-deep: #f7f7f9;
+  --bg-sidebar: #ffffff;
+  --bg: #ffffff;
   --bg-panel: #ffffff;
   --bg-elevated: #ffffff;
   --bg-input: #ffffff;
-  --bg-code: #f4f5f8;
-  --bg-hover: #eceef2;
-  --bg-active: #e1e4ea;
-  --bg-mask: rgba(20, 24, 31, 0.35);
+  --bg-code: #fafafb;
+  --bg-hover: #f4f4f6;
+  --bg-active: #ececf1;
+  --bg-selected: #f0eff8;
+  --bg-mask: rgba(16, 24, 40, 0.35);
 
-  --border-subtle: #eceef1;
-  --border: #dde0e5;
-  --border-light: #c6cbd3;
+  --border-subtle: #f0f0f3;
+  --border: #e6e6eb;
+  --border-light: #cfd0d8;
 
-  --text: #1d2026;
-  --text-dim: #5a616d;
-  --text-faint: #8a909a;
-  --text-disabled: #b2b7bf;
+  --text: #1d2129;
+  --text-dim: #5f6672;
+  --text-faint: #98a0ad;
+  --text-disabled: #c3c7cf;
 
-  --accent: #2563d8;
-  --accent-hover: #3a74e6;
-  --accent-active: #1d54bd;
-  --accent-text: #1f5bd0;
-  --accent-soft: rgba(37, 99, 216, 0.1);
-  --accent-border: rgba(37, 99, 216, 0.45);
-  --focus-ring: 0 0 0 2px rgba(37, 99, 216, 0.3);
+  --accent: #9373ee;
+  --accent-hover: #a68af2;
+  --accent-active: #7f60e0;
+  --accent-text: #7b5ae6;
+  --accent-soft: rgba(147, 115, 238, 0.1);
+  --accent-border: rgba(147, 115, 238, 0.5);
+  --focus-ring: 0 0 0 2px rgba(147, 115, 238, 0.22);
 
-  --ok: #1a9b5c;
-  --ok-soft: rgba(26, 155, 92, 0.12);
-  --warn: #c27c0e;
-  --warn-soft: rgba(194, 124, 14, 0.12);
-  --err: #d93f3f;
-  --err-soft: rgba(217, 63, 63, 0.1);
-  --info: #1f7ae0;
-  --info-soft: rgba(31, 122, 224, 0.1);
+  --ok: #12b76a;
+  --ok-soft: rgba(18, 183, 106, 0.1);
+  --warn: #f79009;
+  --warn-soft: rgba(247, 144, 9, 0.1);
+  --err: #f04438;
+  --err-soft: rgba(240, 68, 56, 0.08);
+  --info: #2e90fa;
+  --info-soft: rgba(46, 144, 250, 0.1);
 
-  --method-get: #15925a;
-  --method-post: #c77a0a;
-  --method-put: #2b6fde;
-  --method-delete: #d93f3f;
-  --method-patch: #8b45e0;
-  --method-head: #0f8f82;
-  --method-options: #6b7280;
+  --method-get: #12b76a;
+  --method-post: #f26b1d;
+  --method-put: #2e90fa;
+  --method-delete: #f04438;
+  --method-patch: #c745e8;
+  --method-head: #0fa896;
+  --method-options: #667085;
 
   --syntax-key: #0f5aa8;
   --syntax-string: #1a7f37;
@@ -222,8 +224,8 @@
   --diff-del-bg: rgba(46, 160, 67, 0.14);
   --diff-del-text: #1a7f37;
 
-  --scrollbar: #c6cbd3;
-  --scrollbar-hover: #aab0ba;
+  --scrollbar: #d5d6dd;
+  --scrollbar-hover: #b8bac4;
 
   --shadow-sm: 0 1px 2px rgba(15, 20, 30, 0.08);
   --shadow-md: 0 8px 24px rgba(15, 20, 30, 0.12);

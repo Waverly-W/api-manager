@@ -286,11 +286,11 @@ input[type="radio"] {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  height: 36px;
+  height: 40px;
   padding: 0 var(--sp-4);
   color: var(--text-dim);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -311,9 +311,10 @@ input[type="radio"] {
 .tab:hover {
   color: var(--text);
 }
+/* 选中：紫色文字 + 紫色下划线（Apifox 风格） */
 .tab.active {
-  color: var(--text);
-  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+  font-weight: var(--fw-medium);
 }
 .tab.active::after {
   transform: scaleX(1);
@@ -335,8 +336,15 @@ input[type="radio"] {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* 页签里的计数：无底色的小号数字，选中时跟随紫色 */
+.tab .count {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--ok);
+  font-size: var(--fs-xs);
+}
 .tab.active .count {
-  background: var(--accent-soft);
   color: var(--accent-text);
 }
 /* 状态圆点（替代 ● 字符） */

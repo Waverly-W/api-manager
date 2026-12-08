@@ -8,7 +8,7 @@ import { FavoritesList } from "../favorite/FavoritesList";
 import { NodeTypeIcon } from "./NodeTypeIcon";
 import { Icon } from "../../components/Icon";
 import { useEvent } from "../../hooks/useEvent";
-import { within } from "../../utils/tree";
+import { shortMethod, within } from "../../utils/tree";
 import { hideHoverTip, showHoverTip } from "../../utils/hoverTip";
 
 // 对象管理 / 生成记录 / 请求历史只在切换到对应视图时才需要，按需加载以减小首屏主包
@@ -358,8 +358,8 @@ const NodeRow = memo(function NodeRow({
   const t = useT();
   const [dropPos, setDropPos] = useState<"top" | "bottom" | "inside" | null>(null);
   const isFolder = node.kind === "folder";
-  // WebSocket 接口无 HTTP method
-  const isWs = node.protocol === "websocket";
+  // 普通 HTTP 接口：树里 Method 前置
+  const isHttp = !isFolder && (!node.protocol || node.protocol === "http");
   // 展开状态提升到 Sidebar 顶层（openStore），导入/刷新重建树后保持不变；只订阅自身 path
   const storedOpen = useSyncExternalStore(openStore.subscribe, () => openStore.get(node.path));
   const open = storedOpen ?? node.collapsed !== true;
@@ -463,18 +463,23 @@ const NodeRow = memo(function NodeRow({
         )}
         {isFolder ? (
           <span className={`caret ${open ? "open" : ""}`}>
-            <Icon name="caretRight" />
+            <Icon name="chevronRight" />
           </span>
         ) : (
           <span className="caret"></span>
         )}
-        <span className="node-icon">
-          {isFolder ? (
-            <Icon name={open ? "folderOpen" : "folder"} />
-          ) : (
-            <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />
-          )}
-        </span>
+        {isHttp ? (
+          // HTTP 接口：Method 文字前置（Apifox 风格），不显示协议图标
+          <span className={`node-method-prefix ${methodClass(node.method)}`}>{shortMethod(node.method)}</span>
+        ) : (
+          <span className="node-icon">
+            {isFolder ? (
+              <Icon name={open ? "folderOpen" : "folder"} />
+            ) : (
+              <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />
+            )}
+          </span>
+        )}
         {deprecated && (
           <span className="node-dep-badge" title={t("sidebar.deprecatedBadge")}>
             {t("sidebar.deprecated")}
@@ -486,15 +491,10 @@ const NodeRow = memo(function NodeRow({
             {node.apiCount}
           </span>
         )}
-        {!isFolder &&
-          node.method &&
-          !isWs &&
-          node.protocol !== "socketio" &&
-          node.protocol !== "tcp" &&
-          node.protocol !== "udp" &&
-          node.protocol !== "mq" && (
-            <span className={`node-method ${methodClass(node.method)}`}>{node.method}</span>
-          )}
+        {/* WebDAV / Webhook 仍显示协议图标，Method 放行尾 */}
+        {!isFolder && node.method && (node.protocol === "webdav" || node.protocol === "webhook") && (
+          <span className={`node-method ${methodClass(node.method)}`}>{node.method}</span>
+        )}
         {!isFolder && node.mockEnabled && <span className="mock-dot" title={t("sidebar.mockEnabled")} />}
         <span className="node-actions">
           {isFolder && (
@@ -839,6 +839,9 @@ export function Sidebar(props: Props) {
       <div className="sidebar-header">
         {view === "api" ? (
           <>
+            <div className="sidebar-title-row">
+              <span className="sidebar-title">{t("sidebar.api")}</span>
+            </div>
             <div className="sidebar-search-row">
             <div className="search-box">
               <Icon name="search" className="icon" />
@@ -886,6 +889,21 @@ export function Sidebar(props: Props) {
             >
               {/* 全部收起时：点击展开全部；存在展开的分组时：点击收起全部 */}
               <Icon name={allCollapsed ? "expandAll" : "collapseAll"} />
+            </button>
+            <button
+              className="sidebar-add-btn"
+              title={`${t("sidebar.newApi")} / ${t("sidebar.newFolder")}`}
+              aria-label={`${t("sidebar.newApi")} / ${t("sidebar.newFolder")}`}
+              onClick={(e) => {
+                // 复用空白处右键菜单：新增接口 / 新增分组（建在根目录）；
+                // 阻止冒泡，避免 window 上的「点击关闭菜单」监听把刚打开的菜单立刻关掉
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu(null);
+                setBgMenu((m) => (m ? null : { x: Math.min(r.left, window.innerWidth - 190), y: r.bottom + 4 }));
+              }}
+            >
+              <Icon name="plus" />
             </button>
           </div>
           {advOpen && (

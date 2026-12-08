@@ -4,6 +4,7 @@ import { useT } from "../../i18n";
 import { NodeTypeIcon } from "../layout/NodeTypeIcon";
 import { Icon } from "../../components/Icon";
 import { hideHoverTip, showHoverTip } from "../../utils/hoverTip";
+import { shortMethod } from "../../utils/tree";
 
 interface Props {
   /** 已收藏接口节点（已按收藏顺序排好） */
@@ -68,8 +69,8 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
         const selected = selectedPath === node.path;
         const isWs = node.protocol === "websocket";
         const isSocketIo = node.protocol === "socketio";
-        const isNet = node.protocol === "tcp" || node.protocol === "udp";
         const isMq = node.protocol === "mq";
+        const isHttp = !node.protocol || node.protocol === "http";
         const protoLabel = isWs
           ? "WebSocket"
           : isSocketIo
@@ -115,12 +116,15 @@ export function FavoritesList({ items, selectedPath, onSelect, onReorder, onCont
               onContextMenu(e, node);
             }}
           >
-            <span className="caret" />
-            <span className="node-icon">
-              <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />
-            </span>
+            {isHttp ? (
+              <span className={`node-method-prefix ${methodClass(node.method)}`}>{shortMethod(node.method)}</span>
+            ) : (
+              <span className="node-icon">
+                <NodeTypeIcon protocol={node.protocol} mqType={node.mqType} />
+              </span>
+            )}
             <span className="node-name">{node.name}</span>
-            {node.method && !isWs && !isSocketIo && !isNet && !isMq && (
+            {node.method && (node.protocol === "webdav" || node.protocol === "webhook") && (
               <span className={`node-method ${methodClass(node.method)}`}>{node.method}</span>
             )}
             {node.mockEnabled && <span className="mock-dot" title={t("sidebar.mockEnabled")} />}

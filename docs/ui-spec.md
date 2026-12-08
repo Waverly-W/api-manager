@@ -54,10 +54,11 @@
 
 | 令牌 | 用途 |
 | --- | --- |
-| `--accent` / `--accent-hover` / `--accent-active` | 主按钮、选中指示条、焦点边框 |
+| `--accent` / `--accent-hover` / `--accent-active` | 主按钮、选中指示条、焦点边框（视觉参照 Apifox：紫色 `#9373ee`） |
 | `--accent-text` | 链接、强调文字（比 `--accent` 亮，保证深色背景可读） |
 | `--accent-soft` | 选中行 / 菜单悬停 / 激活图标按钮的浅底 |
 | `--accent-border` | 强调描边（焦点轮廓、选中卡片） |
+| `--bg-selected` | 树 / 列表选中行的实色底（中性灰紫，文字保持 `--text`） |
 | `--focus-ring` | 输入框聚焦外发光（`box-shadow` 值） |
 | `--ok` `--warn` `--err` `--info` | 状态实色：图标、文字、圆点 |
 | `--ok-soft` `--warn-soft` `--err-soft` `--info-soft` | 状态浅底：徽标、提示条背景 |
@@ -297,9 +298,9 @@
 | 区域 | 规范 |
 | --- | --- |
 | 顶栏 | 高 44px，`--bg-deep`，底边框 `--border`；元素间距 `--sp-3`；工具组用 `.btn`/`.icon-btn`，统一 `--control-h` |
-| 侧栏 | `--bg-sidebar`；树节点行高 28px，左右内边距 `--sp-3`；选中行 `--accent-soft` 底 + 强调色文字；底部工具条 `--bg-deep`，`.icon-btn` 排列 |
-| 编辑区 | `--bg`；URL 栏高 `--control-h-lg`；页签 `.tabs`；内容区内边距 `--sp-4 --sp-5` |
-| 响应区 | 头部高 40px，状态码用 `.badge.ok/.warn/.err`；正文代码块 `--bg-code` + `--font-mono` |
+| 侧栏 | `--bg-sidebar`；顶部「接口管理」标题 + 搜索行（最右紫色实心「+」）；树节点行高 30px、字号 `--fs-md`；HTTP 接口 Method 缩写前置（固定 40px 宽，方法色粗体，无底色），其他协议用图标；分组计数为名称后的灰色「(n)」；选中行 `--bg-selected` 底；底部工具条 `--bg-deep`，`.icon-btn` 排列 |
+| 编辑区 | `--bg`；Method 下拉与 URL 合成一个 `.url-bar` 输入框（高 `--control-h-lg`，Method 用方法色）；页签 `.tabs` 字号 `--fs-md`，选中为紫色文字 + 下划线；Body 类型为胶囊，选中紫色实心；内容区内边距 `--sp-4 --sp-5` |
+| 响应区 | 头部高 40px：左侧 Body / Header 页签，右侧状态码 `.status-badge`、耗时、大小；格式切换用 `.view-seg` 分段按钮；正文代码块 `--bg-code` + `--font-mono` |
 | 弹窗 | 宽度 460（默认）/ 640（中）/ 980（宽）/ 90vw（设置）；内边距 `--sp-5 --sp-6`；底部按钮右对齐 |
 | 表格 | 表头 `--fs-xs` + `--text-faint`，行高 ≥ 32px，行分隔 `--border-subtle`，悬停 `--bg-hover` |
 

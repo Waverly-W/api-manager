@@ -39,8 +39,45 @@
 }
 
 .sidebar-header {
-  padding: var(--sp-3);
-  border-bottom: 1px solid var(--border);
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+}
+
+/* 标题行（Apifox 风格：「接口管理」大号粗体） */
+.sidebar-title-row {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-bottom: var(--sp-2);
+  padding: 0 var(--sp-1);
+}
+.sidebar-title {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+/* 搜索行最右：紫色实心「+」（新增接口 / 分组） */
+.sidebar-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: var(--icon-md);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.sidebar-add-btn:hover {
+  background: var(--accent-hover);
+}
+.sidebar-add-btn:active {
+  background: var(--accent-active);
 }
 
 /* 搜索行：搜索框 / 废弃筛选 / 收起展开 同高（--control-h） */
@@ -257,21 +294,21 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  min-height: 28px;
+  gap: var(--sp-2);
+  min-height: 30px;
   padding: 0 var(--sp-2) 0 var(--sp-3);
   border-radius: var(--radius);
-  color: var(--text-dim);
+  color: var(--text);
+  font-size: var(--fs-md);
   white-space: nowrap;
   cursor: pointer;
 }
 .node:hover {
   background: var(--bg-hover);
-  color: var(--text);
 }
+/* 选中：中性灰紫底，文字保持正文色（Apifox 风格） */
 .node.selected {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--bg-selected);
 }
 .node.selected .node-name {
   font-weight: var(--fw-medium);
@@ -391,24 +428,34 @@
   pointer-events: none;
 }
 
-/* 分组接口数量角标 */
+/* 分组接口数量：名称后灰色「(12)」 */
 .node-count {
   flex-shrink: 0;
-  margin-left: var(--sp-2);
-  padding: 0 var(--sp-2);
-  border-radius: var(--radius-full);
-  background: var(--bg-active);
   color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  line-height: 16px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
-.node.selected .node-count {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+.node-count::before {
+  content: "(";
 }
+.node-count::after {
+  content: ")";
+}
+/* 分组名不撑满，计数紧跟名称 */
+.node.folder-node .node-name {
+  flex: 0 1 auto;
+}
+
+/* HTTP 接口前置 Method：方法色粗体文字，无底色，固定宽度让名称对齐 */
+.node .node-method-prefix {
+  flex-shrink: 0;
+  width: 40px;
+  background: none;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.01em;
+}
+
 .node .node-method {
   flex-shrink: 0;
   padding: 1px var(--sp-1);
@@ -465,8 +512,8 @@
   transform: translateY(-50%);
 }
 .node.selected .node-actions {
-  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-sidebar);
-  box-shadow: none;
+  background: var(--bg-selected);
+  box-shadow: -8px 0 8px -2px var(--bg-selected);
 }
 .node:hover .node-actions {
   display: flex;

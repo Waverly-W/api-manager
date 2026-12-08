@@ -24,6 +24,11 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "auto", label: "" },
 ];
 
+/** 分段按钮的展示顺序：自动排最前（VIEWS 保持原顺序，别处可能依赖） */
+const VIEW_ORDER = [...VIEWS.filter((v) => v.value === "auto"), ...VIEWS.filter((v) => v.value !== "auto")].map(
+  (v) => (v.value === "text" ? { ...v, label: "Text" } : v.value === "raw" ? { ...v, label: "Raw" } : v),
+);
+
 export function statusClass(status: number) {
   if (status >= 200 && status < 300) return "status-2xx";
   if (status >= 300 && status < 400) return "status-3xx";
@@ -215,6 +220,17 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
   return (
     <div className="response">
       <div className="response-head">
+        {!result.error && (
+          <div className="resp-tabs">
+            <div className={`resp-tab ${tab === "body" ? "active" : ""}`} onClick={() => setTab("body")}>
+              Body
+            </div>
+            <div className={`resp-tab ${tab === "headers" ? "active" : ""}`} onClick={() => setTab("headers")}>
+              Header<span className="count">{result.headers.length}</span>
+            </div>
+          </div>
+        )}
+        <div className="resp-head-right">
         {hideStatus ? (
           <>
             <span className="status-badge status-2xx">{t("resp.wsConnected")}</span>
@@ -295,42 +311,31 @@ export function Response({ result, sending, onSaveExample, hideStatus }: Props) 
             )}
           </div>
         )}
+        </div>
       </div>
       <div className="response-body">
         {result.error ? (
           <div className="error-banner">{result.error}</div>
         ) : (
           <>
-            <div className="resp-tabs">
-              <div
-                className={`resp-tab ${tab === "body" ? "active" : ""}`}
-                onClick={() => setTab("body")}
-              >
-                Response
-              </div>
-              <div
-                className={`resp-tab ${tab === "headers" ? "active" : ""}`}
-                onClick={() => setTab("headers")}
-              >
-                Response Headers ({result.headers.length})
-              </div>
-            </div>
             {tab === "body" && (
               <>
                 {result.body !== "" && (
                   <div className="view-bar">
-                    <select
-                      className="view-select"
-                      value={view}
-                      onChange={(e) => setView(e.target.value as View)}
-                      title={t("resp.viewFormat")}
-                    >
-                      {VIEWS.map((v) => (
-                        <option key={v.value} value={v.value}>
+                    <div className="view-seg" role="tablist" title={t("resp.viewFormat")}>
+                      {VIEW_ORDER.map((v) => (
+                        <button
+                          key={v.value}
+                          type="button"
+                          role="tab"
+                          aria-selected={view === v.value}
+                          className={`view-seg-btn${view === v.value ? " active" : ""}`}
+                          onClick={() => setView(v.value)}
+                        >
                           {v.value === "auto" ? t("resp.auto") : v.label}
-                        </option>
+                        </button>
                       ))}
-                    </select>
+                    </div>
                     <button
                       type="button"
                       className={`view-copy ${copied ? "ok" : ""}`}
