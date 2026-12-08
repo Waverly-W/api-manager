@@ -70,7 +70,7 @@
   min-height: 0;
 }
 
-/* ============ 顶栏 ============ */
+/* ============ 顶栏（仅落地页；工作区内无顶栏） ============ */
 .toolbar {
   display: flex;
   align-items: center;
@@ -98,7 +98,7 @@
 }
 
 /* 有新版本时的角标（无限动画只动 opacity） */
-.logo-update-badge {
+.update-badge {
   display: inline-flex;
   align-items: center;
   height: 18px;
@@ -114,7 +114,7 @@
   cursor: pointer;
   animation: badge-pulse 2.2s ease-in-out infinite;
 }
-.logo-update-badge:hover {
+.update-badge:hover {
   animation: none;
   background: color-mix(in srgb, var(--err) 85%, var(--text-on-accent));
 }
@@ -133,86 +133,8 @@
   color: var(--text-faint);
   font-size: var(--fs-sm);
 }
-/* 顶栏控件组内的文字标签（环境 / Mock 端口） */
-.toolbar-label {
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-
-/* 工作目录选择器：点击展开下拉（最近目录 / 打开其他目录），下拉样式见 env.css .recent-dropdown */
-.workspace-picker {
-  position: relative;
-  display: flex;
-  min-width: 0;
-}
-.workspace-chip {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  max-width: 420px;
-  height: var(--control-h);
-  padding: 0 var(--sp-3) 0 var(--sp-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--bg-panel);
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
-}
-.workspace-chip .i-icon {
-  flex-shrink: 0;
-  font-size: var(--icon-sm);
-  color: var(--text-faint);
-}
-.workspace-chip-path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.workspace-chip .workspace-chip-caret {
-  font-size: var(--icon-xs);
-  transition: transform var(--dur-fast) var(--ease);
-}
-.workspace-chip:hover,
-.workspace-chip.active {
-  border-color: var(--border-light);
-  background: var(--bg-hover);
-  color: var(--text);
-}
-.workspace-chip.active {
-  border-color: var(--accent-border);
-}
-.workspace-chip.active .workspace-chip-caret {
-  transform: rotate(180deg);
-}
-
 .toolbar-spacer {
   flex: 1;
-}
-
-/* Mock 开关组：与顶栏其他控件同高（--control-h），内部按钮用小号 */
-.mock-box {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--control-h);
-  padding: 0 var(--sp-1) 0 var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
-}
-
-.mock-status {
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
 }
 
 /* .switch / .btn / .copy-btn 已迁至 components.css */
@@ -381,4 +303,73 @@
 .open-tabs-add:hover {
   background: var(--bg-hover);
   color: var(--accent-text);
+}
+
+/* 标签页行最右：环境切换 / 环境变量 / 环境管理 / 刷新 */
+.open-tabs-extra {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+}
+.env-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-0);
+}
+.env-bar .env-select {
+  margin-right: var(--sp-1);
+}
+.env-bar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--sp-1);
+  background: var(--border);
+}
+
+/* ============ 内容区底栏（与 .sidebar-footer 同高同色，连成一条） ============ */
+.app-footer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--sp-3);
+  min-height: calc(28px + 2 * var(--sp-1) + 1px);
+  padding: var(--sp-1) var(--sp-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg-deep);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+.app-footer-spacer {
+  flex: 1;
+}
+.footer-mock {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 28px;
+  white-space: nowrap;
+}
+.footer-mock-label {
+  color: var(--text-dim);
+}
+.footer-mock-status.on {
+  color: var(--ok);
+}
+.footer-mock .icon-btn {
+  width: 24px;
+  height: 24px;
+  font-size: var(--icon-sm);
+}
+.switch.small {
+  width: 28px;
+  height: 16px;
+}
+.switch.small::after {
+  width: 12px;
+  height: 12px;
+}
+.switch.small.on::after {
+  transform: translateX(12px);
 }

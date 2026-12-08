@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ReactNode, Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppSettings, TreeNode, mqKindLabel } from "../../types";
 import { HistoryDay, HistorySummary, setFolderCollapsed } from "../../commands";
 import { ObjectImportResult, ObjectStore, ObjectUsageItem } from "../../types";
@@ -72,6 +72,8 @@ interface Props {
   onExportNode?: (node: TreeNode) => void;
   /** 工作目录版本控制类型（.git / .svn），为空时不显示同步/提交按钮 */
   vcs?: "git" | "svn" | null;
+  /** 「接口管理」标题右侧（项目切换） */
+  titleExtra?: ReactNode;
   onVcsSync?: () => void;
   onVcsCommitPush?: () => void;
   onMove: (srcPath: string, dstDir: string) => Promise<string | null>;
@@ -841,6 +843,7 @@ export function Sidebar(props: Props) {
           <>
             <div className="sidebar-title-row">
               <span className="sidebar-title">{t("sidebar.api")}</span>
+              {props.titleExtra}
             </div>
             <div className="sidebar-search-row">
             <div className="search-box">

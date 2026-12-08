@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { ReactNode, memo, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { TreeNode } from "../../types";
 import { Icon } from "../../components/Icon";
@@ -18,9 +18,11 @@ interface Props {
   onClose: (paths: string[]) => void;
   onMove: (from: string, to: string) => void;
   onNewApi: () => void;
+  /** 行最右侧的附加内容（环境切换 / 刷新）；有它时即使没有标签也显示整行 */
+  extra?: ReactNode;
 }
 
-export const OpenTabs = memo(function OpenTabs({ nodes, activePath, dirty, onSelect, onClose, onMove, onNewApi }: Props) {
+export const OpenTabs = memo(function OpenTabs({ nodes, activePath, dirty, onSelect, onClose, onMove, onNewApi, extra }: Props) {
   const t = useT();
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
@@ -49,7 +51,7 @@ export const OpenTabs = memo(function OpenTabs({ nodes, activePath, dirty, onSel
     };
   }, [menu]);
 
-  if (nodes.length === 0) return null;
+  if (nodes.length === 0 && !extra) return null;
 
   const paths = nodes.map((n) => n.path);
   const menuIndex = menu ? paths.indexOf(menu.path) : -1;
@@ -148,6 +150,7 @@ export const OpenTabs = memo(function OpenTabs({ nodes, activePath, dirty, onSel
       <button className="open-tabs-add" title={t("sidebar.newApi")} aria-label={t("sidebar.newApi")} onClick={onNewApi}>
         <Icon name="plus" />
       </button>
+      {extra && <div className="open-tabs-extra">{extra}</div>}
 
       {menu && (
         <div className="node-ctx-menu" style={{ left: menu.x, top: menu.y }}>

@@ -23,7 +23,9 @@ import { ObjectDef, TreeNode } from "../../types";
 import { AppModals } from "./AppModals";
 import { CurlImportModal } from "../export/CurlImportModal";
 import ImportResultModal from "../export/ImportResultModal";
-import { AppToolbar } from "./AppToolbar";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { EnvBar } from "./EnvBar";
+import { AppFooter } from "./AppFooter";
 import { RightPane } from "./RightPane";
 import { AppView, Sidebar } from "./Sidebar";
 import { useGenLogs } from "../../hooks/useGenLogs";
@@ -588,6 +590,33 @@ export default function App() {
     openModal("newApi", dir);
   });
 
+  // 原顶栏的控件拆到各处：环境 / 刷新 → 标签页行最右；Mock / 新版本 → 右下角底栏
+  const envSwitch = useEvent((name: string) => void handleEnvSwitch(name));
+  const envValueOpen = useEvent(() => setEnvValue(true));
+  const envModalOpen = useEvent(() => setEnvModal(true));
+  const refreshTree = useEvent(async () => {
+    await reloadTree(true);
+    showToast(t("toast.refreshed"));
+  });
+  const mockToggle = useEvent(async () => {
+    // 启动/停止前先保存当前接口改动，确保 mock 服务按 mock tab 最新配置返回
+    await handleAutoSave();
+    await toggleMock();
+  });
+  const updateOpen = useEvent(() => setShowUpdateModal(true));
+  const envBar = useMemo(
+    () => (
+      <EnvBar
+        envs={envs}
+        onSwitchEnv={envSwitch}
+        onOpenEnvValue={envValueOpen}
+        onOpenEnvModal={envModalOpen}
+        onRefresh={refreshTree}
+      />
+    ),
+    [envs, envSwitch, envValueOpen, envModalOpen, refreshTree]
+  );
+
   // 对象管理：跳转到引用该对象的接口
   const jumpToApi = useCallback(
     (path: string) => {
@@ -787,35 +816,21 @@ export default function App() {
         />
       ) : (
         <div className="app">
-          <AppToolbar
-            workspace={workspace}
-            version={version}
-            updateInfo={updateInfo}
-            recent={recent}
-            recentLimit={recentLimit}
-            envs={envs}
-            mock={mock}
-            settings={settings}
-            onPickWorkspace={() => void handlePickWorkspace()}
-            onOpenRecent={(w) => void handleOpenRecent(w)}
-            onSwitchEnv={(name) => void handleEnvSwitch(name)}
-            onOpenEnvValue={() => setEnvValue(true)}
-            onOpenEnvModal={() => setEnvModal(true)}
-            onToggleMock={async () => {
-              // 启动/停止前先保存当前接口改动，确保 mock 服务按 mock tab 最新配置返回
-              await handleAutoSave();
-              await toggleMock();
-            }}
-            onRefresh={async () => {
-              await reloadTree(true);
-              showToast(t("toast.refreshed"));
-            }}
-            onOpenUpdate={() => setShowUpdateModal(true)}
-            onToast={showToast}
-          />
           <div className="main">
             <Sidebar
               width={sidebarWidth}
+              titleExtra={
+                workspace && (
+                  <WorkspaceSwitcher
+                    workspace={workspace}
+                    name={rootInfo.name}
+                    recent={recent}
+                    recentLimit={recentLimit}
+                    onPickWorkspace={() => void handlePickWorkspace()}
+                    onOpenRecent={(w) => void handleOpenRecent(w)}
+                  />
+                )
+              }
               tree={tree}
               loading={treeLoading}
               selectedPath={selectedPath}
@@ -907,6 +922,18 @@ export default function App() {
                   onClose={tabClose}
                   onMove={openTabs.move}
                   onNewApi={tabNewApi}
+                  extra={envBar}
+                />
+              }
+              footer={
+                <AppFooter
+                  updateInfo={updateInfo}
+                  enableMock={settings.enableMock}
+                  mockPort={settings.mockPort}
+                  mock={mock}
+                  onToggleMock={mockToggle}
+                  onOpenUpdate={updateOpen}
+                  onToast={showToast}
                 />
               }
               breadcrumb={apiBreadcrumb}

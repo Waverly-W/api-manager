@@ -23,6 +23,8 @@ interface RightPaneProps {
   api: ApiFile | null;
   /** 编辑区顶部的多标签页（接口管理 / 收藏视图显示） */
   tabsBar?: ReactNode;
+  /** 内容区底栏（右下角 Mock 开关 / 新版本角标），所有视图都显示 */
+  footer?: ReactNode;
   /** 右侧接口面包屑：工作区名称 / …/ 分组名称 / 接口名称 */
   breadcrumb?: string[];
   historyDetail: HistoryDetailType | null;
@@ -87,6 +89,7 @@ export function RightPane({
   view,
   api,
   tabsBar,
+  footer,
   breadcrumb,
   historyDetail,
   historyDetailLoading,
@@ -245,6 +248,7 @@ export function RightPane({
         )}
           </>
         )}
+        {footer}
       </div>
     </>
   );

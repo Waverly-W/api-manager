@@ -1,5 +1,5 @@
 import { useT } from "../../i18n";
-import { UpdateInfo, defaultSettings } from "../../types";
+import { UpdateInfo } from "../../types";
 import { AppToolbar } from "./AppToolbar";
 import logoUrl from "../../assets/logo.svg";
 import { Icon } from "../../components/Icon";
@@ -27,25 +27,7 @@ export function Landing({
   const t = useT();
   return (
     <div className="app">
-      <AppToolbar
-        workspace={null}
-        version={version}
-        updateInfo={updateInfo}
-        recent={recent}
-        recentLimit={recentLimit}
-        envs={{ active: "", environments: [] }}
-        mock={{ running: false, routeCount: 0 }}
-        settings={defaultSettings()}
-        onPickWorkspace={onPickWorkspace}
-        onOpenRecent={onOpenRecent}
-        onSwitchEnv={() => {}}
-        onOpenEnvValue={() => {}}
-        onOpenEnvModal={() => {}}
-        onToggleMock={() => {}}
-        onRefresh={() => {}}
-        onOpenUpdate={onOpenUpdate}
-        onToast={() => {}}
-      />
+      <AppToolbar version={version} updateInfo={updateInfo} onOpenUpdate={onOpenUpdate} />
       <div className="landing">
         <img className="landing-logo" src={logoUrl} alt="API Manager" />
         <h1>API Manager</h1>

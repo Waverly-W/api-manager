@@ -51,9 +51,59 @@
   padding: 0 var(--sp-1);
 }
 .sidebar-title {
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--text);
   font-size: var(--fs-lg);
   font-weight: var(--fw-semibold);
+}
+
+/* 标题右侧的项目切换：只显示项目名，点开下拉切换（下拉样式见 env.css .recent-dropdown） */
+.ws-switcher {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  margin-left: var(--sp-3);
+}
+.ws-switcher-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--sp-2);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.ws-switcher-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-switcher-caret {
+  flex-shrink: 0;
+  font-size: var(--icon-xs);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.ws-switcher-btn:hover,
+.ws-switcher-btn.active {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.ws-switcher-btn.active .ws-switcher-caret {
+  transform: rotate(180deg);
+}
+.ws-switcher .recent-dropdown {
+  top: calc(100% + var(--sp-1));
+  min-width: 240px;
 }
 
 /* 搜索行最右：紫色实心「+」（新增接口 / 分组） */
