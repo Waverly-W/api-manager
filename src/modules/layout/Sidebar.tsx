@@ -456,7 +456,7 @@ const NodeRow = memo(function NodeRow({
           canDrop
             ? t("sidebar.dropHere")
             : isFolder
-              ? `${deprecated ? `${t("sidebar.deprecated")} · ` : ""}${node.description || node.name}`
+              ? `${deprecated ? `${t("sidebar.deprecated")} · ` : ""}${node.name}${node.description && node.description !== node.name ? `\n${node.description}` : ""}`
               : undefined // 接口行用 hoverTip 显示路径
         }
       >

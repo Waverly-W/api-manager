@@ -391,14 +391,15 @@
   height: 15px;
   object-fit: contain;
 }
-/* 名称完整显示：放不下时换行，不截断（路径改为悬停提示） */
+/* 名称单行显示：放不下时省略号截断，完整名称见悬停提示 */
 .node .node-name {
   flex: 1;
   min-width: 0;
   padding: 5px 0;
+  overflow: hidden;
   line-height: var(--lh-tight);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 废弃接口 / 分组：斜体 + 中间红色删除线 */
@@ -629,6 +630,12 @@
 .hover-tip.show {
   opacity: 1;
   visibility: visible;
+}
+/* 名称被截断时，首行补充完整名称 */
+.hover-tip-name {
+  margin-bottom: var(--sp-0);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 .hover-tip-line {
   display: flex;

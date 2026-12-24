@@ -30,6 +30,14 @@ export function showHoverTip(anchor: HTMLElement, content: HoverTipContent, dela
     if (!anchor.isConnected) return;
     const el = ensureEl();
     el.replaceChildren();
+    // 行内名称被省略号截断时，先显示完整名称
+    const nameEl = anchor.querySelector<HTMLElement>(".node-name");
+    if (nameEl && nameEl.scrollWidth > nameEl.clientWidth) {
+      const nm = document.createElement("div");
+      nm.className = "hover-tip-name";
+      nm.textContent = nameEl.textContent;
+      el.appendChild(nm);
+    }
     const line = document.createElement("div");
     line.className = "hover-tip-line";
     if (content.label) {

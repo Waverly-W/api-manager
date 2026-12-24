@@ -89,6 +89,13 @@
   font-size: var(--icon-sm);
 }
 
+/* 对象树悬停提示不含名称：名称保持完整换行显示，不跟随接口树截断 */
+.node.objects-group-row .node-name,
+.node.objects-object-row .node-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 对象行：显示名称 + 英文名小字 */
 .objects-object-name {
   display: flex;
