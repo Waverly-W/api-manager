@@ -265,7 +265,7 @@ export default function ObjectsTree({
             e.stopPropagation();
             setInlineEdit({ kind: "group", id: g.id, value: g.name });
           }}
-          title={t("objects.dblclickEdit")}
+          title={`${g.name}\n${t("objects.dblclickEdit")}`}
           onDragOver={(e) => {
             if (!dragUuid && !dragGroup) return;
             e.preventDefault();
@@ -1226,7 +1226,7 @@ function ObjectRow({
         onStartEdit();
       }}
       onContextMenu={(e) => onContextMenu(e, obj.uuid)}
-      title={t("objects.dblclickEdit")}
+      title={`${obj.displayName ? `${obj.displayName} ${obj.name}` : obj.name}\n${t("objects.dblclickEdit")}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", obj.uuid);
@@ -1280,7 +1280,7 @@ function ObjectRow({
         />
       ) : (
         <span className="node-name objects-object-name">
-          {obj.displayName || obj.name}
+          <span className="objects-object-label">{obj.displayName || obj.name}</span>
           {obj.displayName && <span className="objects-object-ename">{obj.name}</span>}
           {deprecated && <span className="objects-deprecated-badge">已废弃</span>}
         </span>
